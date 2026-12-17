@@ -35,6 +35,8 @@ include { metdecodeSelected                      } from "../subworkflows/local/u
 include { atlasFromReferenceSamples              } from "../subworkflows/local/utils_nfcore_deconflow_pipeline"
 include { refBasedToolsSelected                  } from "../subworkflows/local/utils_nfcore_deconflow_pipeline"
 include { refFreeToolsSelected                   } from "../subworkflows/local/utils_nfcore_deconflow_pipeline"
+include { checkChrPrefix                         } from "../subworkflows/local/utils_nfcore_deconflow_pipeline"
+include { checkCoverageChromosomes               } from "../subworkflows/local/utils_nfcore_deconflow_pipeline"
 
 
 /*
@@ -134,7 +136,13 @@ workflow DECONFLOW{
 
         // Convert the coverage files of the reference samples into the common CpG format
         FORMAT_REF_COVERAGE(samples_ch.map { id, label, cov -> tuple([id, label], cov) })
-        samples_ch = FORMAT_REF_COVERAGE.out.coverage.map { key, cov -> [key[0], key[1], cov] }
+        // The chromosome names of each reference sample must match the regions ('chr' prefix)
+        samples_ch = FORMAT_REF_COVERAGE.out.coverage
+            .combine(regions_ch)
+            .map { key, cov, regions_file ->
+                checkChrPrefix(cov, regions_file)
+                [key[0], key[1], cov]
+            }
 
         /*
          *  Run limma DMR selection
@@ -144,6 +152,11 @@ workflow DECONFLOW{
         limma_atlas_csv = markerSelection.out.atlas_csv
     }
 
+
+    /*
+     * The chromosome names of the bulk samples are checked ('chr' prefix) against the
+     * regions or reference matrix each preprocessing intersects them with
+     */
 
     /*
      * SUBWORKFLOW: Reference-based cellular deconvolution using classical deconvolution tools,
@@ -160,7 +173,7 @@ workflow DECONFLOW{
             atlas_tsv = limma_atlas_tsv
             atlas_csv = limma_atlas_csv
         }
-        TEST_PREPROCESSING(test_ch, atlas_tsv)
+        TEST_PREPROCESSING(checkCoverageChromosomes(test_ch, atlas_tsv), atlas_tsv)
         MERGE_SAMPLES('test', TEST_PREPROCESSING.out.preprocessed_test.collect())
         refBasedDeconv(atlas_csv, MERGE_SAMPLES.out.fin_matrix)
         refbased_proportions = refbased_proportions.concat(refBasedDeconv.out.refbased_proportions)
@@ -181,7 +194,7 @@ workflow DECONFLOW{
             counts_test = TEST_PREPROCESSING.out.preprocessed_celfie_test.collect()
         }
         else {
-            TEST_PREPROCESSING_COUNTS(test_ch, limma_atlas_tsv)
+            TEST_PREPROCESSING_COUNTS(checkCoverageChromosomes(test_ch, limma_atlas_tsv), limma_atlas_tsv)
             counts_test = TEST_PREPROCESSING_COUNTS.out.preprocessed_celfie_test.collect()
         }
     }
@@ -195,7 +208,7 @@ workflow DECONFLOW{
         if (params.celfie_ref_matrix) {
             celfie_matrix = channel.fromPath(params.celfie_ref_matrix).first()
             PROCESS_CELFIE_MATRIX(celfie_matrix)
-            TEST_PREPROCESSING_CELFIE(test_ch, celfie_matrix)
+            TEST_PREPROCESSING_CELFIE(checkCoverageChromosomes(test_ch, celfie_matrix), celfie_matrix)
             celfie_atlas = PROCESS_CELFIE_MATRIX.out.atlas
             celfie_test = TEST_PREPROCESSING_CELFIE.out.preprocessed_celfie_test.collect()
         }
@@ -216,7 +229,7 @@ workflow DECONFLOW{
         if (params.metdecode_ref_matrix) {
             metdecode_matrix = channel.fromPath(params.metdecode_ref_matrix).first()
             PROCESS_METDECODE_MATRIX(metdecode_matrix)
-            TEST_PREPROCESSING_METDECODE(test_ch, metdecode_matrix)
+            TEST_PREPROCESSING_METDECODE(checkCoverageChromosomes(test_ch, metdecode_matrix), metdecode_matrix)
             metdecode_atlas = PROCESS_METDECODE_MATRIX.out.atlas
             metdecode_test = TEST_PREPROCESSING_METDECODE.out.preprocessed_celfie_test.collect()
         }
@@ -234,7 +247,7 @@ workflow DECONFLOW{
      * have been specified, run ref-free deconvolution
      */
     if (run_ref_free) {
-        refFreeDeconv(test_ch, regions_ch)
+        refFreeDeconv(checkCoverageChromosomes(test_ch, regions_ch), regions_ch)
         reffree_proportions = reffree_proportions.concat(refFreeDeconv.out.refree_proportions)
     }
 

@@ -17,23 +17,6 @@ process PREPROCESSING {
 
     script:
     """
-    first_column_regions=\$(awk -F'\t' 'NR==2 {print \$1}' $regions)
-    if [[ \$first_column_regions == chr* ]]; then
-        chr_present_regions="true"
-    else
-        chr_present_regions="false"
-    fi
-    first_column_cov=\$(gzip -dc $cov | awk -F'\t' 'NR==2 {print \$1}')
-    if [[ \$first_column_cov == chr* ]]; then
-        chr_present_cov="true"
-    else
-        chr_present_cov="false"
-    fi
-    if [[ \$chr_present_cov != \$chr_present_regions ]]; then
-        echo "Error: chr suffix does not match between the files!" >&2
-        exit 1
-    fi
-
     cut -f1-3 ${regions} | awk '\$2 ~ /^[0-9]+\$/' > ${meta}_regions.bed
 
     # The coverage file is streamed (-a) and only the regions (-b) are kept in memory,

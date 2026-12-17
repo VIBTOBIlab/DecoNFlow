@@ -29,6 +29,7 @@
 
 ### 🐛 Bug fixes
 
+- **Chromosome names of the bulk samples were not checked**: a bulk sample whose chromosome names did not match the regions or reference matrix in the `chr` prefix (e.g. `1` vs `chr1`, as with the CpG islands of `--cgi_genome`) silently ended up with no region. The `chr` prefix of every coverage file, reference and bulk, is now checked in the workflow against the regions, atlas or reference matrix (`--ref_matrix`, `--celfie_ref_matrix`, `--metdecode_ref_matrix`) it is intersected with, before any preprocessing task runs, and the error names both files. The check skips header lines and unplaced contigs, instead of reading the second line of each file, and replaces the check in the `PREPROCESSING` module.
 - **Regions file named `regions.bed`**: the limma DMR selection preprocessing wrote its sorted regions to `regions.bed`, overwriting a regions file (`--regions`) with that name and leaving every sample empty.
 - **Reference matrix (`--ref_matrix`) runs were always rejected** by a faulty parameter check, which also required `--regions` although the reference matrix route does not use it. Both now work as intended.
 - **Reference-free runs without reference samples were rejected** unless both MeDeCom and RefFreeCellMix were selected. A single reference-free tool can now be run with only `--bulk_samples` and `--regions`.

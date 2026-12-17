@@ -265,6 +265,60 @@ def validateInputParameters() {
 }
 
 //
+// Chromosome name of the first line of a plain or gzipped tab-separated file that is
+// on a primary chromosome (1-22, X, Y, M, MT, with or without 'chr'), or null if none.
+// Header lines and other contigs (e.g. chrUn_gl000220) are skipped, and the file is
+// only read up to that line.
+//
+def firstPrimaryChromosome(path) {
+    def stream = new java.io.BufferedInputStream(java.nio.file.Files.newInputStream(path))
+    // Gzip is detected from its magic bytes, so that the file name does not matter
+    stream.mark(2)
+    def gzipped = stream.read() == 0x1f && stream.read() == 0x8b
+    stream.reset()
+    def input = gzipped ? new java.util.zip.GZIPInputStream(stream) : stream
+    return new java.io.BufferedReader(new java.io.InputStreamReader(input)).withCloseable { reader ->
+        reader.lines()
+            .map { line -> line.split('\t', 2)[0] }
+            .filter { chr -> chr ==~ /(chr)?([1-9]|1[0-9]|2[0-2]|X|Y|M|MT)/ }
+            .findFirst()
+            .orElse(null)
+    }
+}
+
+//
+// Check that a coverage file and the regions (regions file or reference matrix) it is
+// intersected with both use, or both omit, the 'chr' prefix of the chromosome names.
+// Otherwise no CpG overlaps the regions, and the sample would silently have no region.
+//
+def checkChrPrefix(cov, regions) {
+    def cov_chr = firstPrimaryChromosome(cov)
+    def regions_chr = firstPrimaryChromosome(regions)
+    [[file: cov, chr: cov_chr], [file: regions, chr: regions_chr]].each { entry ->
+        if (!entry.chr) {
+            error("\n----> ERROR: No line on the chromosomes 1-22, X, Y or M (with or without the 'chr' prefix) in '${entry.file.name}'. <----\n")
+        }
+    }
+    if (cov_chr.startsWith('chr') != regions_chr.startsWith('chr')) {
+        error("\n----> ERROR: The chromosome names of the coverage file '${cov.name}' (e.g. '${cov_chr}') and of the regions '${regions.name}' (e.g. '${regions_chr}') must be both with or both without the 'chr' prefix. <----\n")
+    }
+    return true
+}
+
+//
+// Coverage files [id, cov] whose chromosome names are checked against the regions
+// (value channel) they are intersected with, before any preprocessing task runs
+//
+def checkCoverageChromosomes(covs, regions) {
+    return covs
+        .combine(regions)
+        .map { id, cov, regions_file ->
+            checkChrPrefix(cov, regions_file)
+            tuple(id, cov)
+        }
+}
+
+//
 // Whether a parameter has its default value. Numbers are compared with a tolerance,
 // since Float parameters (e.g. 0.001) are not exactly equal to their decimal literal.
 //

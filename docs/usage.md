@@ -247,7 +247,7 @@ Take the top x number (integer) of DMRs per cell state (def. null): it can be us
 
 #### `--regions`
 
-> **NOTE** The chromosome name must be consistent among coverage and region files. Always use the same format (in the example below the chromosome name is represented by the "chr" string + the chromosome number).
+> **NOTE** The chromosome name must be consistent among coverage and region files. Always use the same format (in the example below the chromosome name is represented by the "chr" string + the chromosome number). The pipeline checks it before the preprocessing, for the reference and bulk samples, and stops if a coverage file and the regions do not both use, or both omit, the `chr` prefix.
 
 For limma DMR selection and reference-free deconvolution, you must provide a regions file using this parameter, or use the CpG islands of a genome as regions with [`--cgi_genome`](#--cgi_genome). It has to be a tab-separated file with three columns, and no header as shown in the example below.
 
@@ -413,7 +413,7 @@ If specified, it disables the unsupervised refinment of the proportions (def. fa
 
 ### `--ref_matrix`
 
-> **NOTE** The chromosome name must be consistent among coverage files to deconvolve and reference matrix. Always use the same format (in the example below the chromosome name is represented just by the number, without the "chr" string).
+> **NOTE** The chromosome name must be consistent among coverage files to deconvolve and reference matrix. Always use the same format (in the example below the chromosome name is represented just by the number, without the "chr" string). The pipeline checks it before the preprocessing, and stops if they do not both use, or both omit, the `chr` prefix.
 
 If this parameter is specified, the pipeline skips the preprocessing and DMR selection steps, and immediately deconvolves the samples given the reference matrix provided. Below you can find an example of the structure of the reference matrix:
 
