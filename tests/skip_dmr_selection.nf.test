@@ -1,0 +1,51 @@
+nextflow_pipeline {
+
+    name "Test Workflow main.nf"
+    script "main.nf"
+    tag "cpu"
+
+    test("Test scenario: atlas from all the regions (--skip_dmr_selection) + meth_atlas + CelFiE") {
+
+        when {
+            params {
+                outdir = "${outputDir}"
+                ref_matrix = null
+                skip_dmr_selection = true
+                save_intermeds = true
+                meth_atlas = true
+                houseman_ineq = true
+                celfie = true
+            }
+        }
+
+        then {
+            // Round numeric values to 4 decimals so floating-point noise
+            // doesn't differ between arm64 and x86_64
+            def combined = path("$outputDir/deconvolution_results/combined_results_refbased.csv")
+                .readLines()
+                .collect { line ->
+                    line.split(',', -1).collect { field ->
+                        field.isBigDecimal()
+                            ? new BigDecimal(field).setScale(4, java.math.RoundingMode.HALF_UP).toPlainString()
+                            : field
+                    }.join(',')
+                }
+            def atlas = path("$outputDir/preprocessing/reference_samples_preprocessing/collapse_reference/reference_matrix.tsv")
+            def merged = path("$outputDir/preprocessing/reference_samples_preprocessing/filtered_samples/atlas_matrix.csv")
+
+            assertAll(
+                { assert workflow.success },
+                // limma is not run
+                { assert !workflow.trace.tasks().any { task -> task.name.contains('LIMMA') } },
+                // The atlas has no missing values and keeps all the regions of the merged reference samples
+                { assert !atlas.text.readLines().drop(1).any { line -> line.split('\t', -1).any { field -> field == '' || field == 'NA' || field == 'nan' } } },
+                { assert atlas.readLines().size() == merged.readLines().size() },
+                { assert snapshot(
+                    workflow.trace.succeeded().size(),
+                    atlas.readLines().first(),
+                    combined
+                ).match() }
+            )
+        }
+    }
+}

@@ -87,6 +87,8 @@ params {
     bulk_min_counts: Integer = 0
 
     // DMR analysis general options
+    // Skip the limma DMR selection: the atlas is built from all the regions (--regions or --cgi_genome)
+    skip_dmr_selection: Boolean
     // Adjusted p-value threshold
     adjp: Float = 0.001
     // Minimum absolute delta beta of a DMR (0 = no filter on the effect size)

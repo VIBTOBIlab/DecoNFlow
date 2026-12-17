@@ -27,7 +27,9 @@ process MERGE_SAMPLES {
     } else if (step == 'celfie_atlas') {
         args += '--how inner --celfie_atlas'
     } else if (step == 'atlas') {
-        if (params.include_na) {
+        // Without DMR selection the atlas is used as is by the deconvolution tools,
+        // which do not accept missing values
+        if (params.include_na && !params.skip_dmr_selection) {
             args += '--how outer'
         } else { args += '--how inner' }
     }

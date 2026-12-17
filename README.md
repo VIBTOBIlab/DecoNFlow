@@ -25,7 +25,7 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/) (>=26.04.0) a w
 
 _Click the map to open the interactive version ([deconflow_metro.html](docs/images/deconflow_metro.html)), which you can pan, zoom and filter by line._
 
-The pipeline allows you to run both reference-based and reference-free deconvolution tools. Differentially methylated regions (DMRs) are selected with limma. Visit [docs](docs/) for more information.
+The pipeline allows you to run both reference-based and reference-free deconvolution tools. Differentially methylated regions (DMRs) are selected with limma, or all the regions of a regions file can be used as markers (`--skip_dmr_selection`). Visit [docs](docs/) for more information.
 
 1. DMR selection
    - limma

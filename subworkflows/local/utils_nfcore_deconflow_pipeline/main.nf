@@ -204,10 +204,24 @@ def validateInputParameters() {
         error("\n----> ERROR: Please provide either a reference matrix (--ref_matrix) or reference samples (--input) for reference-based deconvolution. <----\n")
     }
     if (atlasFromReferenceSamples() && !regionsProvided()) {
-        error("\n----> ERROR: Please provide a regions file (--regions) or a genome to use its CpG islands as regions (--cgi_genome) for the limma DMR selection on the reference samples (--input). <----\n")
+        def purpose = params.skip_dmr_selection ? "to build the atlas from the reference samples (--input)" : "for the limma DMR selection on the reference samples (--input)"
+        error("\n----> ERROR: Please provide a regions file (--regions) or a genome to use its CpG islands as regions (--cgi_genome) ${purpose}. <----\n")
     }
     if (refFreeToolsSelected() && !regionsProvided()) {
         error("\n----> ERROR: Please provide a regions file (--regions) or a genome to use its CpG islands as regions (--cgi_genome) for reference-free deconvolution. <----\n")
+    }
+    if (params.skip_dmr_selection) {
+        if (!atlasFromReferenceSamples()) {
+            log.warn "The atlas is not built from the reference samples (--input): --skip_dmr_selection is ignored."
+        }
+        else {
+            // Options of the limma DMR selection, with their defaults: warn about the ones changed by the user
+            def limma_defaults = [adjp: 0.001, min_delta_beta: 0, direction: 'both', top: 250, adj_method: 'BH', include_na: false]
+            def ignored = limma_defaults.findAll { name, value -> !sameValue(params[name], value) }.keySet()
+            if (ignored) {
+                log.warn "The limma DMR selection is skipped (--skip_dmr_selection): ${ignored.collect { name -> '--' + name }.join(', ')} ${ignored.size() == 1 ? 'is' : 'are'} ignored."
+            }
+        }
     }
     if (params.regions && params.cgi_genome) {
         log.warn "Both a regions file (--regions) and a genome (--cgi_genome) were given: the regions file is used and --cgi_genome is ignored."
@@ -248,6 +262,20 @@ def validateInputParameters() {
             log.warn "No reference-based tool selected: the ground truth (--ground_truth) is ignored, since reference-free tools do not estimate the cell types of the reference."
         }
     }
+}
+
+//
+// Whether a parameter has its default value. Numbers are compared with a tolerance,
+// since Float parameters (e.g. 0.001) are not exactly equal to their decimal literal.
+//
+def sameValue(value, default_value) {
+    if (value == null) {
+        return true
+    }
+    if (value instanceof Number && default_value instanceof Number) {
+        return Math.abs((value as double) - (default_value as double)) < 1e-9
+    }
+    return value == default_value
 }
 
 //

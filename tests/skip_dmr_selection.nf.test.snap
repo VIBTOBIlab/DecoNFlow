@@ -1,0 +1,25 @@
+{
+    "Test scenario: atlas from all the regions (--skip_dmr_selection) + meth_atlas + CelFiE": {
+        "content": [
+            41,
+            "chr\tstart\tend\tcolon\tlung\tpancreas",
+            [
+                "sample,colon,lung,pancreas,tool",
+                "SRR536238,0.6598,0.3402,0.0000,CelFiE",
+                "SRR620008,0.0029,0.0001,0.9970,CelFiE",
+                "SRR641695,0.0002,0.0000,0.9998,CelFiE",
+                "SRR536238,0.4145,0.5855,0.0000,Houseman_ineq",
+                "SRR620008,0.2158,0.3517,0.3479,Houseman_ineq",
+                "SRR641695,0.7614,0.0787,0.0691,Houseman_ineq",
+                "SRR536238,0.4570,0.5430,0.0000,meth_atlas",
+                "SRR620008,0.2360,0.3840,0.3800,meth_atlas",
+                "SRR641695,0.8370,0.0870,0.0760,meth_atlas"
+            ]
+        ],
+        "timestamp": "2026-12-17T17:54:40.234408",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.6"
+        }
+    }
+}

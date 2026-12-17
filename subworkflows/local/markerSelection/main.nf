@@ -3,6 +3,7 @@
 include { PREPROCESSING                                     } from "../../../modules/local/dmr_selection_limma/preprocessing/main"
 include { LIMMA                                             } from "../../../modules/local/dmr_selection_limma/limma/main"
 include { MERGE_SAMPLES                                     } from "../../../modules/local/merge_samples/main"
+include { COLLAPSE_REFERENCE                                } from "../../../modules/local/collapse_reference/main"
 
 
 workflow markerSelection {
@@ -22,10 +23,18 @@ workflow markerSelection {
                         .collect()
         MERGE_SAMPLES('atlas', procSamples)
 
-        // Pass the regions for the DMR analysis
-        LIMMA(MERGE_SAMPLES.out.fin_matrix)
-        atlas_csv = LIMMA.out.reference_csv
-        atlas_tsv = LIMMA.out.reference_tsv
+        if (params.skip_dmr_selection) {
+            // Use all the regions: collapse the reference samples per entity
+            COLLAPSE_REFERENCE(MERGE_SAMPLES.out.fin_matrix)
+            atlas_csv = COLLAPSE_REFERENCE.out.reference_csv
+            atlas_tsv = COLLAPSE_REFERENCE.out.reference_tsv
+        }
+        else {
+            // Select the DMRs among the regions with limma
+            LIMMA(MERGE_SAMPLES.out.fin_matrix)
+            atlas_csv = LIMMA.out.reference_csv
+            atlas_tsv = LIMMA.out.reference_tsv
+        }
 
         emit:
         atlas_csv                 = atlas_csv

@@ -198,6 +198,12 @@
             "description": "",
             "default": "",
             "properties": {
+                "skip_dmr_selection": {
+                    "type": "boolean",
+                    "description": "Skip the limma DMR selection and build the atlas from all the regions.",
+                    "help_text": "The reference samples are grouped on the regions (--regions or --cgi_genome) and collapsed per entity with --collapse_method. --min_counts and --min_cpgs still apply, and the regions with missing values are removed. The limma options (--adjp, --min_delta_beta, --direction, --top, --adj_method, --include_na) are ignored.",
+                    "fa_icon": "fas fa-forward"
+                },
                 "adjp": {
                     "type": "number",
                     "default": 0.001,

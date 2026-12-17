@@ -203,6 +203,22 @@ Specify the path to a specific config file (this is a core Nextflow command). Se
 
 > **NOTE** The pipeline uses limma for DMR selection. It will filter out from the coverage files all those CpGs not mapping to chromosomes ((chr)1-22/X/Y/M/MT). Thus, all those CpGs located in unplaced or unlocalized genomic sequences (e.g. chr1_gl000192_random, chrUn_gl000215, etc) will be filtered out.
 
+### `--skip_dmr_selection`
+
+Skip the limma DMR selection and build the atlas from all the regions (`--regions` or `--cgi_genome`). Use it when the regions file already contains the markers you want to use (e.g. DMRs selected in a previous study).
+
+```bash
+--input samplesheet.csv --regions markers.bed --skip_dmr_selection
+```
+
+Each reference sample is grouped on the regions as usual ([`--min_counts`](#--min_counts) and [`--min_cpgs`](#--min_cpgs) still apply), and the samples of each entity are collapsed into one column with [`--collapse_method`](#--collapse_method). The regions missing in any reference sample are removed, since the deconvolution tools do not accept missing values, so `--include_na` has no effect. The atlas is used by all the reference-based tools that have no reference matrix of their own, CelFiE and MetDecode included.
+
+The limma options (`--adjp`, `--min_delta_beta`, `--direction`, `--top`, `--adj_method` and `--include_na`) are ignored: a warning is shown if any of them is changed from its default.
+
+> **WARNING** Every region becomes a row of the atlas. With a large regions file (e.g. all the CpG islands with `--cgi_genome`), the atlas can have tens of thousands of regions, which can make some tools (e.g. EpiDISH, MethylResolver, PRMeth) slow, and regions that do not differ between the cell types add noise to the deconvolution.
+
+With `--save_intermeds`, the atlas is saved in `preprocessing/reference_samples_preprocessing/collapse_reference/` (`reference_matrix.tsv` can be reused with [`--ref_matrix`](#--ref_matrix)).
+
 ### `--adjp`
 
 Adjusted p-value threshold for the DMR selection. Default 0.001.
@@ -217,7 +233,7 @@ Multiple testing correction method. Default is 'BH'. Look at limma documentation
 
 ### `--collapse_method`
 
-Method adopted to collapse the samples values for each region. Default is 'mean', alternative is 'median'.
+Method adopted to collapse the samples values for each region. Default is 'mean', alternative is 'median'. Also used with [`--skip_dmr_selection`](#--skip_dmr_selection).
 
 ### `--direction`
 
@@ -289,7 +305,7 @@ Minimum number of CpGs per region. Default 3.
 
 #### `--include_na`
 
-Activate this parameter to allow missing values when merging the reference samples before performing limma DMR selection (def. false).
+Activate this parameter to allow missing values when merging the reference samples before performing limma DMR selection (def. false). Ignored with [`--skip_dmr_selection`](#--skip_dmr_selection), since the atlas is then used as is by the deconvolution tools.
 
 ## Deconvolution parameters
 
