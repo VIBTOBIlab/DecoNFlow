@@ -18,7 +18,7 @@ results/
 └── pipeline_info/
 ```
 
-With [`--save_intermeds`](usage.md#--save_intermeds), the [intermediate files](#intermediate-files) are saved as well.
+With [`--save_intermeds`](parameters.md#--save_intermeds), the [intermediate files](#intermediate-files) are saved as well.
 
 ### Pipeline information: `results/pipeline_info`
 
@@ -76,7 +76,7 @@ CelFiE,3,0.0983,0.3136,0.8768
 
 ## Intermediate files
 
-With [`--save_intermeds`](usage.md#--save_intermeds), the intermediate files are also saved. Only the folders of the steps that were run are created:
+With [`--save_intermeds`](parameters.md#--save_intermeds), the intermediate files are also saved. Only the folders of the steps that were run are created:
 
 ```plaintext
 results/

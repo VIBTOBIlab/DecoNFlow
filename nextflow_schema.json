@@ -9,8 +9,8 @@
             "title": "Input/output options",
             "type": "object",
             "fa_icon": "fas fa-terminal",
-            "description": "Define where the pipeline should find input data and save output data.",
-            "required": ["outdir", "bulk_samples"],
+            "description": "Where the pipeline finds the input data and saves the results.",
+            "required": ["bulk_samples", "outdir"],
             "properties": {
                 "input": {
                     "type": "string",
@@ -19,24 +19,46 @@
                     "schema": "assets/schema_input.json",
                     "mimetype": "text/csv",
                     "pattern": "^\\S+\\.csv$",
-                    "description": "Path to comma-separated file containing information about the reference samples.",
-                    "help_text": "You will need to create a design file with information about the samples in your experiment before running the pipeline. Use this parameter to specify its location. It has to be a comma-separated file with 3 columns, and a header row.",
+                    "description": "Samplesheet of the reference samples, used to build the atlas of the reference-based tools.",
+                    "help_text": "Comma-separated file with the columns name, type (cell type) and file (coverage file), and a header row. Not needed for the tools that use a reference matrix (--ref_matrix, --count_ref_matrix).",
                     "fa_icon": "fas fa-file-csv"
+                },
+                "bulk_samples": {
+                    "type": "string",
+                    "format": "file-path",
+                    "schema": "assets/schema_bulk_samples.json",
+                    "mimetype": "csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "description": "Samplesheet of the bulk samples to deconvolve.",
+                    "help_text": "Comma-separated file with the columns name and sample (coverage file), and a header row.",
+                    "fa_icon": "fas fa-file-csv",
+                    "exists": true
                 },
                 "ref_matrix": {
                     "type": "string",
                     "pattern": "^\\S+\\.(bed|tsv|txt)$",
                     "format": "file-path",
-                    "description": "The path of the reference matrix that you want to use for ref-based deconvolution.",
-                    "exists": true
+                    "description": "Reference matrix of beta values, used by the beta-value tools instead of the reference samples.",
+                    "exists": true,
+                    "help_text": "Tab-separated file with the columns chr, start and end (1-based), followed by one column per cell type with beta values between 0 and 1. Not used by CelFiE and MetDecode."
                 },
                 "count_ref_matrix": {
                     "type": "string",
                     "pattern": "^\\S+\\.(bed|tsv|txt)$",
                     "format": "file-path",
-                    "description": "The path of the reference matrix of read counts used by CelFiE and MetDecode instead of the reference samples.",
+                    "description": "Reference matrix of read counts, used by CelFiE and MetDecode instead of the reference samples.",
                     "help_text": "Tab-separated file with the columns chr, start and end, followed by a '<cell type>_meth' and a '<cell type>_depth' column (methylated and total read counts) per cell type.",
                     "exists": true
+                },
+                "ground_truth": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "mimetype": "text/csv",
+                    "pattern": "^\\S+\\.csv$",
+                    "description": "Path to comma-separated file with the expected cell type proportions of the bulk samples, to evaluate the reference-based tools.",
+                    "help_text": "Optional. One row per bulk sample: a 'sample' column with the names used in the bulk samplesheet, followed by one column per cell type of the reference with the expected proportions (between 0 and 1). If provided, the report includes the MSE, RMSE and Spearman correlation of each reference-based tool.",
+                    "fa_icon": "fas fa-bullseye"
                 },
                 "outdir": {
                     "type": "string",
@@ -50,145 +72,57 @@
                     "description": "The store directory where the results are saved. You have to use absolute paths to storage on Cloud infrastructure.",
                     "fa_icon": "fas fa-folder-open"
                 },
-                "bulk_samples": {
-                    "type": "string",
-                    "format": "file-path",
-                    "schema": "assets/schema_bulk_samples.json",
-                    "mimetype": "csv",
-                    "pattern": "^\\S+\\.csv$",
-                    "description": "Path to comma-separated file containing information about the samples to deconvolve.",
-                    "help_text": "You will need to create a design file with information about the samples in your experiment before running the pipeline. Use this parameter to specify its location. It has to be a comma-separated file with 3 columns, and a header row.",
-                    "fa_icon": "fas fa-file-csv",
-                    "exists": true
-                },
-                "ground_truth": {
-                    "type": "string",
-                    "format": "file-path",
-                    "exists": true,
-                    "mimetype": "text/csv",
-                    "pattern": "^\\S+\\.csv$",
-                    "description": "Path to comma-separated file with the expected cell type proportions of the bulk samples, to evaluate the reference-based tools.",
-                    "help_text": "Optional. One row per bulk sample: a 'sample' column with the names used in the bulk samplesheet, followed by one column per cell type of the reference with the expected proportions (between 0 and 1). If provided, the report includes the MSE, RMSE and Spearman correlation of each reference-based tool.",
-                    "fa_icon": "fas fa-bullseye"
-                }
-            }
-        },
-        "intermediate_files": {
-            "title": "Intermediate files options",
-            "type": "object",
-            "fa_icon": "fas fa-file-import",
-            "description": "Less common options for the pipeline, typically set in a config file.",
-            "help_text": "These options are common to all nf-core pipelines and allow you to customise some of the core preferences for how the pipeline runs.\n\nTypically these options would be set in a Nextflow config file loaded for all pipeline runs, such as `~/.nextflow/config`.",
-            "properties": {
                 "save_intermeds": {
                     "type": "boolean",
-                    "description": "Save intermediate files.",
+                    "description": "Also save the intermediate files: the preprocessed reference and bulk samples, the reference matrices and the results of each tool.",
                     "fa_icon": "fas fa-question-circle",
                     "default": false
                 }
             }
         },
-        "deconvolution_options": {
-            "title": "Deconvolution tools",
+        "regions_options": {
+            "title": "Regions",
             "type": "object",
-            "description": "",
-            "default": "",
+            "fa_icon": "fas fa-map",
+            "description": "Regions on which the CpGs are grouped (one of the two). Not needed when all the selected tools use a reference matrix.",
             "properties": {
-                "benchmark": {
-                    "type": "boolean",
-                    "description": "If True, it runs all the tools present in the pipeline"
+                "regions": {
+                    "type": "string",
+                    "description": "Region BED file on which the CpGs are grouped.",
+                    "format": "file-path",
+                    "exists": true,
+                    "help_text": "Tab-separated file with the columns chr, start and end (1-based, both included), without header. Used to build the atlas from the reference samples and, for the reference-free tools, to group the bulk samples."
                 },
-                "epidish": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "houseman_eq": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "houseman_ineq": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "methyl_resolver": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "episcore": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "prmeth": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "ref_freecell_mix": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "medecom": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "celfie": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "meth_atlas": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "cibersort": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
-                },
-                "metdecode": {
-                    "type": "boolean",
-                    "description": "Run the corresponding tool"
+                "cgi_genome": {
+                    "type": "string",
+                    "enum": ["hg19", "hg38", "mm10", "mm39"],
+                    "description": "Genome whose CpG islands are used as regions when no regions file (--regions) is provided.",
+                    "help_text": "The CpG islands are downloaded from UCSC (cpgIslandExt table of the given assembly), converted to the 1-based coordinates used by the pipeline and restricted to the primary chromosomes. Ignored if --regions is given.",
+                    "fa_icon": "fas fa-dna"
                 }
             }
         },
         "ref_samples_preprocessing_options": {
-            "title": "Options for the preprocessing of the reference samples",
+            "title": "Reference samples preprocessing",
             "type": "object",
-            "description": "",
-            "default": "",
+            "fa_icon": "fas fa-filter",
             "properties": {
                 "min_counts": {
                     "type": "integer",
                     "default": 10,
-                    "description": "Minimum number of counts to keep a CpG position"
+                    "description": "Minimum number of reads (methylated + unmethylated) to keep a CpG of the reference samples."
                 },
                 "min_cpgs": {
                     "type": "integer",
                     "default": 3,
-                    "description": "Minimum number of CpGs per region"
-                }
-            }
-        },
-        "bulk_samples_preprocessing_options": {
-            "title": "Options for the preprocessing for bulk samples.",
-            "type": "object",
-            "description": "",
-            "default": "",
-            "properties": {
-                "bulk_min_cpgs": {
-                    "type": "integer",
-                    "default": 0,
-                    "description": "Minimum number of CpGs per region for the bulk samples, for the reference-free deconvolution tools."
-                },
-                "bulk_min_counts": {
-                    "type": "integer",
-                    "default": 0,
-                    "description": "Minimum number of counts to keep a CpG position for the bulk samples."
+                    "description": "Minimum number of CpGs (passing --min_counts) in a region of a reference sample to keep the region."
                 }
             }
         },
         "dmr_analysis_options": {
-            "title": "DMR analysis general options",
+            "title": "DMR selection",
             "type": "object",
-            "description": "",
-            "default": "",
+            "description": "Selection of the DMRs of each cell type with limma, to build the atlas from the reference samples.",
             "properties": {
                 "skip_dmr_selection": {
                     "type": "boolean",
@@ -199,7 +133,7 @@
                 "adjp": {
                     "type": "number",
                     "default": 0.001,
-                    "description": "Adjusted p-value threshold"
+                    "description": "Adjusted p-value threshold of the DMRs."
                 },
                 "min_delta_beta": {
                     "type": "number",
@@ -209,196 +143,243 @@
                     "minimum": 0,
                     "maximum": 1
                 },
-                "collapse_method": {
-                    "type": "string",
-                    "default": "mean",
-                    "description": "Method to collapse the sample values for each region",
-                    "enum": ["mean", "median"]
-                },
-                "direction": {
-                    "type": "string",
-                    "description": "Direction of methylation.",
-                    "default": "both",
-                    "enum": ["hypo", "hyper", "both", "random"]
-                },
-                "top": {
-                    "type": "integer",
-                    "description": "Take the top x number of DMRs per cell state.",
-                    "help_text": "Default is \"None\". It can be used only if \"direction\" flag is specified.",
-                    "minimum": 1
-                }
-            }
-        },
-        "limma_options": {
-            "title": "Limma options",
-            "type": "object",
-            "description": "",
-            "default": "",
-            "properties": {
-                "regions": {
-                    "type": "string",
-                    "description": "Path to the region file used for limma DMR selection and reference-free deconvolution.",
-                    "format": "file-path",
-                    "exists": true
-                },
-                "cgi_genome": {
-                    "type": "string",
-                    "enum": ["hg19", "hg38", "mm10", "mm39"],
-                    "description": "Genome whose CpG islands are used as regions when no regions file (--regions) is provided.",
-                    "help_text": "The CpG islands are downloaded from UCSC (cpgIslandExt table of the given assembly), converted to the 1-based coordinates used by the pipeline and restricted to the primary chromosomes. Ignored if --regions is given.",
-                    "fa_icon": "fas fa-dna"
-                },
                 "adj_method": {
                     "type": "string",
                     "default": "BH",
-                    "description": "Multiple testing correction method among the ones available in limma R package",
+                    "description": "Multiple testing correction method of limma.",
                     "enum": ["holm", "hochberg", "hommel", "bonferroni", "BH", "BY", "fdr", "none"]
+                },
+                "direction": {
+                    "type": "string",
+                    "description": "Direction of the DMRs to keep for each cell type.",
+                    "default": "both",
+                    "enum": ["hypo", "hyper", "both", "random"],
+                    "help_text": "hyper: hypermethylated in the cell type; hypo: hypomethylated; both: the top hyper- and the top hypomethylated DMRs; random: random DMRs among the significant ones."
+                },
+                "top": {
+                    "type": "integer",
+                    "description": "Number of DMRs to keep per cell type and direction, ranked by their difference in methylation.",
+                    "help_text": "With --direction both, up to --top hyper- and --top hypomethylated DMRs are kept per cell type.",
+                    "minimum": 1,
+                    "default": 250
+                },
+                "collapse_method": {
+                    "type": "string",
+                    "default": "mean",
+                    "description": "Method to collapse the reference samples of each cell type into one column of the atlas.",
+                    "enum": ["mean", "median"],
+                    "help_text": "Also used with --skip_dmr_selection."
                 },
                 "include_na": {
                     "type": "boolean",
-                    "default": "false",
-                    "description": "When merging samples for limma DMR analysis, include the regions even if some samples have missing values"
+                    "default": false,
+                    "description": "Keep the regions missing in some reference samples when merging them for the DMR selection.",
+                    "help_text": "Ignored with --skip_dmr_selection."
+                }
+            }
+        },
+        "bulk_samples_preprocessing_options": {
+            "title": "Bulk samples preprocessing",
+            "type": "object",
+            "fa_icon": "fas fa-filter",
+            "properties": {
+                "bulk_min_counts": {
+                    "type": "integer",
+                    "default": 0,
+                    "description": "Minimum number of reads (methylated + unmethylated) to keep a CpG of the bulk samples.",
+                    "help_text": "Applies whichever deconvolution tools are used. 0 disables the filter."
+                },
+                "bulk_min_cpgs": {
+                    "type": "integer",
+                    "default": 0,
+                    "description": "Minimum number of CpGs (passing --bulk_min_counts) in a region of a bulk sample to keep the region, for the reference-free tools.",
+                    "help_text": "For the reference-based tools, the bulk samples are grouped on the regions of the reference without a minimum number of CpGs. 0 disables the filter."
+                }
+            }
+        },
+        "deconvolution_options": {
+            "title": "Deconvolution tools",
+            "type": "object",
+            "description": "At least one tool (or --benchmark) must be selected.",
+            "properties": {
+                "benchmark": {
+                    "type": "boolean",
+                    "description": "Run all the reference-based and reference-free tools."
+                },
+                "meth_atlas": {
+                    "type": "boolean",
+                    "description": "Run meth_atlas (reference-based, beta values)."
+                },
+                "cibersort": {
+                    "type": "boolean",
+                    "description": "Run CIBERSORT (reference-based, beta values)."
+                },
+                "epidish": {
+                    "type": "boolean",
+                    "description": "Run EpiDISH (reference-based, beta values)."
+                },
+                "houseman_eq": {
+                    "type": "boolean",
+                    "description": "Run Houseman's constrained projection (equality) (reference-based, beta values)."
+                },
+                "houseman_ineq": {
+                    "type": "boolean",
+                    "description": "Run Houseman's constrained projection (inequality) (reference-based, beta values)."
+                },
+                "episcore": {
+                    "type": "boolean",
+                    "description": "Run EpiSCORE (reference-based, beta values)."
+                },
+                "methyl_resolver": {
+                    "type": "boolean",
+                    "description": "Run MethylResolver (reference-based, beta values)."
+                },
+                "prmeth": {
+                    "type": "boolean",
+                    "description": "Run PRMeth (reference-based, beta values)."
+                },
+                "celfie": {
+                    "type": "boolean",
+                    "description": "Run CelFiE (reference-based, read counts)."
+                },
+                "metdecode": {
+                    "type": "boolean",
+                    "description": "Run MetDecode (reference-based, read counts)."
+                },
+                "medecom": {
+                    "type": "boolean",
+                    "description": "Run MeDeCom (reference-free)."
+                },
+                "ref_freecell_mix": {
+                    "type": "boolean",
+                    "description": "Run RefFreeCellMix (reference-free)."
                 }
             }
         },
         "ref_free_deconvolution_options": {
-            "title": "Reference-free deconvolution options.",
+            "title": "Reference-free deconvolution",
             "type": "object",
-            "description": "",
-            "default": "",
             "properties": {
                 "clusters": {
                     "type": "integer",
                     "default": 2,
-                    "description": "Number of cell types expected (necessary for ref-free modality)",
+                    "description": "Number of cell types (components) estimated by the reference-free tools.",
                     "minimum": 2
-                }
-            }
-        },
-        "medecom_parameters": {
-            "title": "MeDeCom parameters",
-            "type": "object",
-            "description": "",
-            "default": "",
-            "properties": {
-                "ninit": {
-                    "type": "integer",
-                    "default": 10,
-                    "description": "Number of random initializations"
-                },
-                "nfold": {
-                    "type": "integer",
-                    "default": 10,
-                    "description": "Number of folds for CV"
-                },
-                "itermax": {
-                    "type": "integer",
-                    "default": 300,
-                    "description": "Max number of iterations"
                 }
             }
         },
         "episcore_parameters": {
             "title": "EpiSCORE parameters",
             "type": "object",
-            "description": "",
-            "default": "",
             "properties": {
                 "weight": {
                     "type": "number",
                     "default": 0.4,
-                    "description": "Weight parameter used for deconvolution (can go from 0.05 to 0.9)"
+                    "description": "Weight parameter of EpiSCORE, from 0.05 to 0.9."
                 }
             }
         },
         "methylresolver_parameters": {
             "title": "MethylResolver parameters",
             "type": "object",
-            "description": "",
-            "default": "",
             "properties": {
                 "alpha": {
                     "type": "number",
                     "default": 0.5,
-                    "description": "Alpha parameter used by the model (can go from 0.5 to 0.9)"
+                    "description": "Alpha parameter of MethylResolver, from 0.5 to 0.9."
                 }
             }
         },
         "prmeth_parameters": {
             "title": "PRMeth parameters",
             "type": "object",
-            "description": "",
-            "default": "",
             "properties": {
                 "prmeth_mod": {
                     "type": "string",
                     "default": "QP",
-                    "description": "PRMeth deconv modality",
-                    "help_text": "QP is reference-based, NMF is partially reference-based.",
+                    "description": "Modality of PRMeth.",
+                    "help_text": "QP is reference-based, NMF is partially reference-based (it also estimates --prmeth_NMF_entities entities).",
                     "enum": ["QP", "NMF"]
                 },
                 "prmeth_NMF_entities": {
                     "type": "integer",
                     "default": 3,
-                    "description": "PRMeth number of entities when using NMF"
+                    "description": "Number of entities estimated by PRMeth with the NMF modality."
                 }
             }
         },
         "celfie_parameters": {
             "title": "CelFiE parameters",
             "type": "object",
-            "description": "",
-            "default": "",
             "properties": {
                 "celfie_maxiter": {
                     "type": "integer",
                     "default": 1000,
-                    "description": "How long the EM should iterate before stopping, unless convergence criteria is met"
+                    "description": "Maximum number of EM iterations of CelFiE, unless the convergence criterion (--converg) is met."
                 },
                 "unknown": {
                     "type": "integer",
                     "default": 0,
-                    "description": "Number of unknown categories to be estimated along with the reference data"
+                    "description": "Number of unknown cell types estimated by CelFiE along with the cell types of the reference."
                 },
                 "parall_job": {
                     "type": "integer",
                     "default": 1,
-                    "description": "Replicate number in a simulation experiment"
+                    "description": "Replicate number of CelFiE in a simulation experiment."
                 },
                 "converg": {
                     "type": "number",
                     "default": 0.0001,
-                    "description": "Convergence criteria for EM"
+                    "description": "Convergence criterion of the CelFiE EM."
                 },
                 "celfie_randrest": {
                     "type": "integer",
                     "default": 10,
-                    "description": "CelFiE will perform several random restarts and select the one with the highest log-likelihood"
+                    "description": "Number of random restarts of CelFiE: the one with the highest log-likelihood is kept."
                 }
             }
         },
         "metdecode_parameters": {
             "title": "MetDecode parameters",
             "type": "object",
-            "description": "",
-            "default": "",
             "properties": {
                 "unknown_tissues": {
                     "type": "integer",
-                    "description": "Number of unknown entities.",
+                    "description": "Number of unknown entities estimated by MetDecode along with the cell types of the reference.",
                     "fa_icon": "fas fa-microchip"
                 },
                 "sum1": {
                     "type": "boolean",
-                    "description": "If specified, it makes the sum of the proportions to 1."
+                    "description": "Make the proportions estimated by MetDecode sum to 1."
                 },
                 "no_coverage": {
                     "type": "boolean",
-                    "description": "Disable CpG coverage factor."
+                    "description": "Disable the CpG coverage factor of MetDecode."
                 },
                 "supervised": {
                     "type": "boolean",
-                    "description": "Disable the unsupervised refinment of the proportions."
+                    "description": "Disable the unsupervised refinement of the proportions of MetDecode."
+                }
+            }
+        },
+        "medecom_parameters": {
+            "title": "MeDeCom parameters",
+            "type": "object",
+            "properties": {
+                "ninit": {
+                    "type": "integer",
+                    "default": 10,
+                    "description": "Number of random initializations of MeDeCom."
+                },
+                "nfold": {
+                    "type": "integer",
+                    "default": 10,
+                    "description": "Number of cross-validation folds of MeDeCom."
+                },
+                "itermax": {
+                    "type": "integer",
+                    "default": 300,
+                    "description": "Maximum number of iterations of MeDeCom."
                 }
             }
         },
@@ -518,28 +499,22 @@
             "$ref": "#/$defs/input_output_options"
         },
         {
-            "$ref": "#/$defs/intermediate_files"
-        },
-        {
-            "$ref": "#/$defs/deconvolution_options"
+            "$ref": "#/$defs/regions_options"
         },
         {
             "$ref": "#/$defs/ref_samples_preprocessing_options"
         },
         {
-            "$ref": "#/$defs/bulk_samples_preprocessing_options"
-        },
-        {
             "$ref": "#/$defs/dmr_analysis_options"
         },
         {
-            "$ref": "#/$defs/limma_options"
+            "$ref": "#/$defs/bulk_samples_preprocessing_options"
+        },
+        {
+            "$ref": "#/$defs/deconvolution_options"
         },
         {
             "$ref": "#/$defs/ref_free_deconvolution_options"
-        },
-        {
-            "$ref": "#/$defs/medecom_parameters"
         },
         {
             "$ref": "#/$defs/episcore_parameters"
@@ -555,6 +530,9 @@
         },
         {
             "$ref": "#/$defs/metdecode_parameters"
+        },
+        {
+            "$ref": "#/$defs/medecom_parameters"
         },
         {
             "$ref": "#/$defs/institutional_config_options"

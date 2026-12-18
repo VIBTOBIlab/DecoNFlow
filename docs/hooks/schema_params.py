@@ -2,7 +2,8 @@
 
 The placeholder ``<!-- schema-parameters -->`` in ``parameters.md`` is replaced
 with one table per schema section, so the parameters page is always in sync
-with the schema used to validate the parameters.
+with the schema used to validate the parameters. Each parameter has an anchor
+(e.g. ``parameters.md#--adjp``) to link to it from the other pages.
 
 Author: Edoardo Giuili (edoardo.giuili@ugent.be)
 """
@@ -54,7 +55,8 @@ def section_table(section):
         if spec.get("hidden"):
             continue
         rows.append(
-            f"| `--{name}` | {describe(spec)} | `{spec.get('type', '')}` "
+            # Anchor per parameter, so that other pages can link to it (e.g. parameters.md#--adjp)
+            f"| <a id=\"--{name}\"></a>`--{name}` | {describe(spec)} | `{spec.get('type', '')}` "
             f"| {default(spec)} | {'yes' if name in required else ''} |"
         )
     return "\n".join(rows) if len(rows) > 2 else ""
