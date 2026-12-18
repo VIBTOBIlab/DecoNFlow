@@ -202,6 +202,17 @@ group_levels <- levels(groups)
 if (length(group_levels) < 2) {
   stop("At least two cell types are needed to select DMRs.")
 }
+# limma estimates the variability within the cell types from their replicates (residual
+# degrees of freedom = samples - cell types): with a single sample per cell type it cannot
+# estimate it, and no p-value can be computed
+if (length(columns) == length(group_levels)) {
+  stop(paste0(
+    "Each cell type has a single reference sample (", paste(group_levels, collapse = ", "), "): ",
+    "the limma DMR selection needs at least two samples for at least one cell type, to estimate ",
+    "the variability between the samples of a cell type. Add replicates to the reference samples (--input), ",
+    "or build the atlas from all the regions without DMR selection (--skip_dmr_selection)."
+  ))
+}
 cat("\nGroup levels created: \n")
 print(group_levels)
 cat("\nSamples per group: \n")
