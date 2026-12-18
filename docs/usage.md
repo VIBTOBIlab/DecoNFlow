@@ -8,7 +8,7 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/) (>= 26.04.0), a
 
 ## Reference-based deconvolution
 
-If you want to deconvolve the samples using reference-based deconvolution tools, you will need to create a samplesheet (`reference.csv`) with information about the samples that will build your reference matrix and a samplesheet (`test.csv`) with information about the samples you would like to deconvolve.
+If you want to deconvolve the samples using reference-based deconvolution tools, you will need a samplesheet (`reference.csv`) with the reference samples from which the pipeline builds the reference matrix (atlas), and a samplesheet (`bulk_samples.csv`) with the samples you would like to deconvolve. Instead of the reference samples, you can also give a reference matrix (see [`--ref_matrix`](#--ref_matrix) and [`--count_ref_matrix`](#--count_ref_matrix)).
 
 ### Reference samples
 
@@ -32,11 +32,11 @@ DNAXX5,nbl,DNAXX5.cov.gz
 DNAXX6,nbl,DNAXX6.cov.gz
 ```
 
-| Column | Description                                                                                  |
-| ------ | -------------------------------------------------------------------------------------------- |
-| `name` | Custom sample name. Spaces in sample names are automatically converted to underscores (`_`). |
-| `type` | Cell type name                                                                               |
-| `file` | Full path to the coverage file of the sample (see [Coverage files](#coverage-files)).        |
+| Column | Description                                                                           |
+| ------ | ------------------------------------------------------------------------------------- |
+| `name` | Custom sample name, without spaces.                                                   |
+| `type` | Cell type name, without spaces.                                                       |
+| `file` | Full path to the coverage file of the sample (see [Coverage files](#coverage-files)). |
 
 An [example samplesheet](https://github.com/VIBTOBIlab/deconflow_testdata/blob/main/resources/ref_cov.csv) is available in the test data of the pipeline.
 
@@ -63,7 +63,7 @@ bulk5,bulk5.cov.gz
 
 | Column   | Description                                                                           |
 | -------- | ------------------------------------------------------------------------------------- |
-| `name`   | Custom sample name.                                                                   |
+| `name`   | Custom sample name, without spaces.                                                   |
 | `sample` | Full path to the coverage file of the sample (see [Coverage files](#coverage-files)). |
 
 An [example samplesheet](https://github.com/VIBTOBIlab/deconflow_testdata/blob/main/resources/bulk_samples_cov.csv) is available in the test data of the pipeline.
@@ -114,7 +114,7 @@ bulk2,0.05,0.05,0.90
 bulk3,0.70,0.05,0.25
 ```
 
-The cell types must be exactly the same as in the reference: the `type` column of the [reference samplesheet](#reference-samples), or the cell types of the reference matrices (`--ref_matrix`, `--celfie_ref_matrix`, `--metdecode_ref_matrix`). If the tools use different references, the ground truth is checked against each of them. This is checked when the pipeline starts. Samples that are not listed in the ground truth are not evaluated.
+The cell types must be exactly the same as in the reference: the `type` column of the [reference samplesheet](#reference-samples), or the cell types of the reference matrices (`--ref_matrix`, `--count_ref_matrix`). If the tools use different references, the ground truth is checked against each of them. This is checked when the pipeline starts. Samples that are not listed in the ground truth are not evaluated.
 
 For each reference-based tool, the estimated proportions are compared with the expected ones over all the cell types of the evaluated samples, computing the mean squared error (MSE), the root mean squared error (RMSE) and the Spearman correlation. The metrics are added to the [HTML report](output.md), with a plot of the estimated vs expected proportions of each tool, and saved in `evaluation_metrics.csv`.
 
@@ -122,14 +122,16 @@ For each reference-based tool, the estimated proportions are compared with the e
 
 ## Reference-free deconvolution
 
-For the reference-free deconvolution tools, the required files are the [regions file](#--regions) and the [bulk samplesheet](#bulk-samples).
+For the reference-free deconvolution tools (`--medecom`, `--ref_freecell_mix`), the required inputs are the [bulk samplesheet](#bulk-samples) and the regions: a [region BED file](#--regions) or the CpG islands of a genome ([`--cgi_genome`](#--cgi_genome)). No reference samples are needed. Give the expected number of cell types with [`--clusters`](#--clusters).
+
+> **NOTE** MeDeCom has no conda environment: run it with a container profile (e.g. `-profile docker` or `-profile singularity`).
 
 ## Running the pipeline
 
 The typical command for running the pipeline is the following:
 
 ```bash
-nextflow run main.nf --input assets/reference.csv --bulk_samples assets/bulk_samples.csv --cgi_genome hg38 --meth_atlas --outdir ./results -profile docker
+nextflow run VIBTOBIlab/DecoNFlow --input reference.csv --bulk_samples bulk_samples.csv --cgi_genome hg38 --meth_atlas --outdir ./results -profile docker
 ```
 
 This will launch the pipeline with the `docker` configuration profile. See below for more information about profiles.
@@ -139,21 +141,21 @@ Note that the pipeline will create the following files in your working directory
 ```bash
 work                # Directory containing the nextflow working files
 <OUTDIR>            # Finished results in specified location (defined with --outdir)
-.nextflow_log       # Log file from Nextflow
+.nextflow.log       # Log file from Nextflow
 # Other nextflow hidden files, eg. history of pipeline runs and old logs.
 ```
 
 If you wish to repeatedly use the same parameters for multiple runs, rather than specifying each flag in the command, pipeline settings can be provided in a `yaml` or `json` file via `-params-file <file>`. The above pipeline run specified with a params file in yaml format:
 
 ```bash
-nextflow run main.nf -profile docker -params-file params.yaml
+nextflow run VIBTOBIlab/DecoNFlow -profile docker -params-file params.yaml
 ```
 
 with `params.yaml` containing:
 
 ```yaml
-input: 'assets/reference.csv'
-bulk_samples: 'assets/test.csv'
+input: 'reference.csv'
+bulk_samples: 'bulk_samples.csv'
 cgi_genome: 'hg38'
 meth_atlas: true
 outdir: './results/'
@@ -162,9 +164,166 @@ outdir: './results/'
 
 You can also generate such `YAML`/`JSON` files via [nf-core/launch](https://nf-co.re/launch).
 
-## Default behaviours (depracated)
+See the [examples](#examples) below for other settings.
 
-By default, when the `--input` is specified, the pipeline will run the reference-based deconvolution workflow and deconvolve the samples given with the `--bulk_samples` parameter using `meth_atlas`. If the `--input` file is not specified, the pipeline will deconvolve the samples using the `PRMeth` tool with the reference-free modality.
+## Examples
+
+Each example lists only the parameters specific to its setting: add `--outdir` and a profile (e.g. `-profile docker`) to the command, and the paths of your own files. The same parameters can be written in a [params file](#running-the-pipeline).
+
+### Test run
+
+Run the pipeline on the small test dataset (reference samples, regions and bulk samples on chr1, deconvolved with meth_atlas), to check that everything is installed correctly:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow -profile test,docker --outdir results
+```
+
+### Reference-based deconvolution with limma DMR selection
+
+The default setting: the reference samples are grouped on the regions of a region BED file, limma selects the DMRs of each cell type, and the bulk samples are deconvolved on the DMRs by the selected tools:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --bulk_samples bulk_samples.csv \
+  --regions regions.bed \
+  --meth_atlas --epidish --houseman_ineq \
+  --outdir results \
+  -profile docker
+```
+
+The DMR selection can be tuned, e.g. to keep the 100 most hyper- and 100 most hypomethylated DMRs of each cell type, with an adjusted p-value below 0.01 and a difference in methylation of at least 0.2 (see [DMR selection arguments](#dmr-selection-arguments)):
+
+```bash
+  --adjp 0.01 --min_delta_beta 0.2 --direction both --top 100
+```
+
+### CpG islands as regions
+
+Without a region BED file, the CpG islands of a genome (`hg19`, `hg38`, `mm10` or `mm39`) can be used as regions. The chromosome names of the coverage files must start with `chr`:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --bulk_samples bulk_samples.csv \
+  --cgi_genome hg38 \
+  --meth_atlas --epidish \
+  --outdir results \
+  -profile docker
+```
+
+### Your own marker regions, without DMR selection
+
+If the region BED file already contains the markers to use (e.g. DMRs from a previous study), skip the limma DMR selection: every region becomes a row of the atlas, with the mean of the reference samples of each cell type:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --bulk_samples bulk_samples.csv \
+  --regions markers.bed \
+  --skip_dmr_selection \
+  --meth_atlas --celfie \
+  --outdir results \
+  -profile docker
+```
+
+See [`--skip_dmr_selection`](#--skip_dmr_selection).
+
+### Read-count tools (CelFiE and MetDecode)
+
+CelFiE and MetDecode use the read counts of the reference samples on the selected DMRs, so they can run together with the beta-value tools on the same reference samples:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --bulk_samples bulk_samples.csv \
+  --regions regions.bed \
+  --meth_atlas --celfie --metdecode \
+  --outdir results \
+  -profile docker
+```
+
+### Reference matrices, without reference samples
+
+With reference matrices built in a previous run (see [Building your own reference matrices](#building-your-own-reference-matrices)) or from a published atlas, neither the reference samples nor the regions are needed. The beta-value tools use `--ref_matrix`, CelFiE and MetDecode use `--count_ref_matrix`:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --bulk_samples bulk_samples.csv \
+  --ref_matrix reference_matrix.tsv \
+  --count_ref_matrix count_ref_matrix.tsv \
+  --meth_atlas --epidish --celfie --metdecode \
+  --outdir results \
+  -profile docker
+```
+
+A reference matrix and the reference samples can also be combined, each used by its own tools, e.g. `--ref_matrix` for the beta-value tools and `--input` (with the regions) for CelFiE:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --regions regions.bed \
+  --bulk_samples bulk_samples.csv \
+  --ref_matrix reference_matrix.tsv \
+  --meth_atlas --celfie \
+  --outdir results \
+  -profile docker
+```
+
+### Reference-free deconvolution
+
+The reference-free tools only need the bulk samples and the regions, and the expected number of cell types (`--clusters`). MeDeCom needs a container profile:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --bulk_samples bulk_samples.csv \
+  --regions regions.bed \
+  --medecom --ref_freecell_mix \
+  --clusters 3 \
+  --outdir results \
+  -profile docker
+```
+
+Their results (unlabelled components, e.g. `LMC1`, `V1`) are saved in `combined_results_reffree.csv`, separately from the reference-based results.
+
+### Evaluation against a ground truth
+
+When the expected proportions of the bulk samples are known (e.g. in silico mixtures), give them with `--ground_truth` to evaluate the reference-based tools in the report and in `evaluation_metrics.csv` (see [Ground truth](#ground-truth-optional)):
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --bulk_samples mixtures.csv \
+  --regions regions.bed \
+  --ground_truth ground_truth.csv \
+  --meth_atlas --epidish --houseman_ineq --celfie \
+  --outdir results \
+  -profile docker
+```
+
+### Benchmark of all the tools
+
+`--benchmark` runs all the reference-based and reference-free tools, so it needs the reference samples (or both reference matrices), the regions and the number of cell types for the reference-free tools. Together with a ground truth, it compares all the reference-based tools on the same samples:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow \
+  --input reference.csv \
+  --bulk_samples mixtures.csv \
+  --regions regions.bed \
+  --ground_truth ground_truth.csv \
+  --clusters 3 \
+  --benchmark \
+  --outdir results \
+  -profile docker
+```
+
+### Saving the intermediate files
+
+Add `--save_intermeds` to any of the examples to also save the preprocessed reference and bulk samples, the reference matrices and the results of each tool (see [output](output.md#intermediate-files)):
+
+```bash
+  --save_intermeds
+```
 
 ## Core Nextflow arguments
 
@@ -172,7 +331,7 @@ By default, when the `--input` is specified, the pipeline will run the reference
 
 Use this parameter to choose a configuration profile. Profiles can give configuration presets for different compute environments.
 
-Several generic profiles are bundled with the pipeline which instruct the pipeline to use software packaged using different methods (Docker, Singularity, Apptainer) - see below.
+Several generic profiles are bundled with the pipeline which instruct the pipeline to use software packaged using different methods (Docker, Singularity, Apptainer, Podman, Conda) - see below.
 
 Note that multiple profiles can be loaded, for example: `-profile docker,test` - the order of arguments is important!
 They are loaded in sequence, so later profiles can overwrite earlier profiles.
@@ -181,13 +340,19 @@ If `-profile` is not specified, the pipeline will run locally and expect all sof
 
 - `test`
   - A profile with a complete configuration for automated testing
-  - Includes links to test data so needs no other parameters
+  - Includes links to test data so needs no other parameters than `--outdir`
 - `docker`
   - A generic configuration profile to be used with [Docker](https://docker.com/)
 - `singularity`
   - A generic configuration profile to be used with [Singularity](https://sylabs.io/docs/)
 - `apptainer`
   - A generic configuration profile to be used with [Apptainer](https://apptainer.org/)
+- `podman`
+  - A generic configuration profile to be used with [Podman](https://podman.io/)
+- `conda` / `mamba`
+  - A generic configuration profile to be used with [Conda](https://conda.io/docs/). Please only use Conda as a last resort, i.e. when it's not possible to run the pipeline with Docker or Singularity. MeDeCom (`--medecom`, included in `--benchmark`) cannot run with Conda.
+- `arm`
+  - To be combined with `docker` on ARM machines (e.g. Apple Silicon), to run the `linux/amd64` containers
 
 ### `-resume`
 
@@ -201,7 +366,9 @@ Specify the path to a specific config file (this is a core Nextflow command). Se
 
 ## DMR selection arguments
 
-> **NOTE** The pipeline uses limma for DMR selection. It will filter out from the coverage files all those CpGs not mapping to chromosomes ((chr)1-22/X/Y/M/MT). Thus, all those CpGs located in unplaced or unlocalized genomic sequences (e.g. chr1_gl000192_random, chrUn_gl000215, etc) will be filtered out.
+> **NOTE** The pipeline uses limma for DMR selection, on the autosomes only: the CpGs of the reference samples that are not on chromosomes (chr)1-22 are filtered out, including the sex chromosomes, the mitochondrial genome and the unplaced or unlocalized sequences (e.g. chr1_gl000192_random, chrUn_gl000215). For the bulk samples, the CpGs on chromosomes (chr)1-22, X, Y and M/MT are kept.
+
+By default, limma selects for each cell type the DMRs against the other cell types with an adjusted p-value below `--adjp`, and keeps the 250 most hypermethylated and the 250 most hypomethylated ones (`--direction both`, `--top 250`). The selected DMRs of all the cell types make up the atlas, with the mean (`--collapse_method`) of the reference samples of each cell type.
 
 ### `--skip_dmr_selection`
 
@@ -229,33 +396,33 @@ Minimum absolute delta beta of a DMR, between 0 and 1: the difference in mean me
 
 ### `--adj_method`
 
-Multiple testing correction method. Default is 'BH'. Look at limma documentation for other methods.
+Multiple testing correction method: `holm`, `hochberg`, `hommel`, `bonferroni`, `BH`, `BY`, `fdr` or `none`. Default `BH`.
 
 ### `--collapse_method`
 
-Method adopted to collapse the samples values for each region. Default is 'mean', alternative is 'median'. Also used with [`--skip_dmr_selection`](#--skip_dmr_selection).
+Method to collapse the values of the reference samples of each cell type for each region: `mean` (default) or `median`. Also used with [`--skip_dmr_selection`](#--skip_dmr_selection).
 
 ### `--direction`
 
-Direction of methylation: can be either "hypo","hyper","both" or "random" (def. both).
+Direction of the DMRs to keep for each cell type: "hyper" (hypermethylated in the cell type), "hypo" (hypomethylated), "both" (the top hyper- and the top hypomethylated DMRs) or "random" (random DMRs among the significant ones). Default "both".
 
 ### `--top`
 
-Take the top x number (integer) of DMRs per cell state (def. null): it can be used only if direction flag is specified.
+Number of DMRs to keep per cell type and direction, ranked by their difference in methylation (with `--direction both`, up to `--top` hyper- and `--top` hypomethylated DMRs per cell type). Default 250.
 
-### limma arguments
+## Regions and reference sample preprocessing
 
-#### `--regions`
+### `--regions`
 
 > **NOTE** The chromosome name must be consistent among coverage and region files. Always use the same format (in the example below the chromosome name is represented by the "chr" string + the chromosome number). The pipeline checks it before the preprocessing, for the reference and bulk samples, and stops if a coverage file and the regions do not both use, or both omit, the `chr` prefix.
 
-For limma DMR selection and reference-free deconvolution, you must provide a regions file using this parameter, or use the CpG islands of a genome as regions with [`--cgi_genome`](#--cgi_genome). It has to be a tab-separated file with three columns, and no header as shown in the example below.
+Region BED file on which the CpGs of the reference samples (to build the atlas, with or without the limma DMR selection) and of the bulk samples (for the reference-free tools) are grouped. Instead of a region BED file, the CpG islands of a genome can be used as regions with [`--cgi_genome`](#--cgi_genome). It has to be a tab-separated file with three columns, and no header as shown in the example below.
 
 ```bash
 --regions '[path to regions file]'
 ```
 
-where the samplesheet file looks like the following:
+where the region BED file looks like the following:
 
 `RRBS_regions20-200_chr.bed`
 
@@ -271,7 +438,7 @@ chr22  50064090    50064112
 
 An [example regions file](https://github.com/VIBTOBIlab/deconflow_testdata/blob/main/resources/RRBS_regions20-200_hg19_chr1_1M.bed) is available in the test data of the pipeline.
 
-##### Coordinates of the regions file
+#### Coordinates of the regions file
 
 The regions must use **1-based coordinates, with both `start` and `end` included**: `chr1 10497 10588` is the region from base 10497 to base 10588. This is the convention of the Bismark coverage files, to which all coverage files are converted (see [Coverage files](#coverage-files)), so that each CpG is assigned to the right region.
 
@@ -283,7 +450,7 @@ The RRBS regions files provided with the pipeline were generated from the in sil
 > awk -v OFS='\t' '{ print $1, $2 + 1, $3 }' regions_0based.bed > regions.bed
 > ```
 
-#### `--cgi_genome`
+### `--cgi_genome`
 
 Instead of a regions file, the CpG islands (CGIs) of a genome can be used as regions, by giving the genome assembly: `hg19`, `hg38`, `mm10` or `mm39`.
 
@@ -295,15 +462,15 @@ The CpG islands are downloaded from UCSC (`https://hgdownload.soe.ucsc.edu/golde
 
 > **NOTE** The UCSC chromosome names start with `chr` (e.g. `chr1`). The chromosome names of the coverage files must use the same format.
 
-#### `--min_counts`
+### `--min_counts`
 
-Minimum number of counts to keep a CpG position. Default 10.
+Minimum number of reads (methylated + unmethylated) to keep a CpG of the reference samples. Default 10.
 
-#### `--min_cpgs`
+### `--min_cpgs`
 
-Minimum number of CpGs per region. Default 3.
+Minimum number of CpGs (passing `--min_counts`) in a region of a reference sample to keep the region. Default 3.
 
-#### `--include_na`
+### `--include_na`
 
 Activate this parameter to allow missing values when merging the reference samples before performing limma DMR selection (def. false). Ignored with [`--skip_dmr_selection`](#--skip_dmr_selection), since the atlas is then used as is by the deconvolution tools.
 
@@ -311,23 +478,41 @@ Activate this parameter to allow missing values when merging the reference sampl
 
 ### `--save_intermeds`
 
-If the flag is specified, all the output files will be saved.
+Also save the intermediate files: the preprocessed reference and bulk samples, the reference matrices and the results of each tool (see [output](output.md#intermediate-files)).
 
 ### `--benchmark`
 
-If specified, all the tools and modalities in the pipeline are run.
+Run all the reference-based and reference-free tools of the pipeline. It needs the inputs of all of them (see the [benchmark example](#benchmark-of-all-the-tools)).
 
-### `--epidish`, `houseman_eq`, `houseman_ineq`, `--methyl_resolver`, `--episcore`, `--prmeth`,`--ref_freecell_mix`,`--medecom`, `--celfie`,`--meth_atlas`,`--cibersort`,`--metdecode`
+### Deconvolution tools
 
-If specified, they run the corresponding tool.
+Each flag runs the corresponding tool. At least one tool (or `--benchmark`) must be selected.
 
-### `--bulk_min_cpgs`, `--bulk_min_counts`
+| Flag                 | Tool                       | Type                         |
+| -------------------- | -------------------------- | ---------------------------- |
+| `--meth_atlas`       | meth_atlas                 | Reference-based, beta values |
+| `--cibersort`        | CIBERSORT                  | Reference-based, beta values |
+| `--epidish`          | EpiDISH                    | Reference-based, beta values |
+| `--houseman_eq`      | Houseman's CP (equality)   | Reference-based, beta values |
+| `--houseman_ineq`    | Houseman's CP (inequality) | Reference-based, beta values |
+| `--episcore`         | EpiSCORE                   | Reference-based, beta values |
+| `--methyl_resolver`  | MethylResolver             | Reference-based, beta values |
+| `--prmeth`           | PRMeth                     | Reference-based, beta values |
+| `--celfie`           | CelFiE                     | Reference-based, read counts |
+| `--metdecode`        | MetDecode                  | Reference-based, read counts |
+| `--medecom`          | MeDeCom                    | Reference-free               |
+| `--ref_freecell_mix` | RefFreeCellMix             | Reference-free               |
 
-Same filtering as min_cpgs and min_counts but applied on the bulk samples.
+### `--bulk_min_counts`, `--bulk_min_cpgs`
+
+Same filters as `--min_counts` and `--min_cpgs`, applied to the preprocessing of the bulk samples. Default 0 (no filter).
+
+- `--bulk_min_counts`: minimum number of reads (methylated + unmethylated) to keep a CpG. It applies whichever deconvolution tools are used.
+- `--bulk_min_cpgs`: minimum number of CpGs (passing `--bulk_min_counts`) in a region to keep the region. It only applies to the reference-free tools: for the reference-based tools, the bulk samples are grouped on the regions of the reference, without a minimum number of CpGs.
 
 ### `--clusters`
 
-Number of expected cell types required by the reference-free deconvolution tools. Default is 2.
+Number of expected cell types (components) estimated by the reference-free deconvolution tools. Default 2.
 
 ### MethylResolver params
 
@@ -367,7 +552,7 @@ MeDeCom max number of iterations (def. 300).
 
 ### CelFiE params
 
-CelFiE uses the reference samples (`--input`) or its own reference matrix of read counts ([`--celfie_ref_matrix`](#--celfie_ref_matrix-and---metdecode_ref_matrix)).
+CelFiE uses the reference samples (`--input`) or the read counts reference matrix ([`--count_ref_matrix`](#--count_ref_matrix)), shared with MetDecode.
 
 #### `--celfie_maxiter`
 
@@ -377,7 +562,7 @@ How long the EM should iterate before stopping, unless convergence criteria is m
 
 Number of unknown categories to be estimated along with the reference data (def. 0).
 
-#### `--parallel_job`
+#### `--parall_job`
 
 CelFiE: Replicate number in a simulation experiment (def. 1).
 
@@ -391,11 +576,11 @@ CelFiE will perform several random restarts and select the one with the highest 
 
 ### MetDecode params
 
-MetDecode uses the reference samples (`--input`) or its own reference matrix of read counts ([`--metdecode_ref_matrix`](#--celfie_ref_matrix-and---metdecode_ref_matrix)).
+MetDecode uses the reference samples (`--input`) or the read counts reference matrix ([`--count_ref_matrix`](#--count_ref_matrix)), shared with CelFiE.
 
 #### `--unknown_tissues`
 
-Number of unknown entities (def. null, it must be an integer)
+Number of unknown entities estimated along with the cell types of the reference (an integer, def. none).
 
 #### `--sum1`
 
@@ -407,7 +592,7 @@ If specified, it disables CpG coverage factor (def. false).
 
 #### `--supervised`
 
-If specified, it disables the unsupervised refinment of the proportions (def. false).
+If specified, it disables the unsupervised refinement of the proportions (def. false).
 
 ## Other parameters
 
@@ -415,7 +600,7 @@ If specified, it disables the unsupervised refinment of the proportions (def. fa
 
 > **NOTE** The chromosome name must be consistent among coverage files to deconvolve and reference matrix. Always use the same format (in the example below the chromosome name is represented just by the number, without the "chr" string). The pipeline checks it before the preprocessing, and stops if they do not both use, or both omit, the `chr` prefix.
 
-If this parameter is specified, the pipeline skips the preprocessing and DMR selection steps, and immediately deconvolves the samples given the reference matrix provided. Below you can find an example of the structure of the reference matrix:
+Reference matrix of beta values used by the beta-value tools (all the reference-based tools except CelFiE and MetDecode) instead of the atlas built from the reference samples (`--input`). With this matrix, these tools do not need the reference samples, the DMR selection or the regions: the bulk samples are grouped on the regions of the matrix. Below you can find an example of the structure of the reference matrix:
 
 `reference_matrix.tsv`
 
@@ -431,21 +616,21 @@ chr   start     end         entity1 entity2     entity3
 14	89493868	89493895    0.9833  0           0
 ```
 
-The file needs to be a tab separated (.tsv/.bed) file. The values in the matrix are methylation beta values. You can find an example [here](https://github.com/VIBTOBIlab/deconflow_testdata/blob/main/modules/limma/reference_matrix_limma.tsv).
+The file needs to be a tab separated (.tsv/.bed/.txt) file with the columns `chr`, `start` and `end` (1-based, as in the Bismark coverage files), followed by one column per cell type. The values in the matrix are methylation beta values, between 0 and 1. You can find an example [here](https://github.com/VIBTOBIlab/deconflow_testdata/blob/main/modules/limma/reference_matrix_limma.tsv).
 
-CelFiE and MetDecode cannot use this matrix, since they need read counts instead of beta values: give them their own reference matrix (`--celfie_ref_matrix`, `--metdecode_ref_matrix`) or the reference samples (`--input`). Otherwise they are skipped with a warning.
+CelFiE and MetDecode cannot use this matrix, since they need read counts instead of beta values: give them the read counts reference matrix (`--count_ref_matrix`) or the reference samples (`--input`). Otherwise they are skipped with a warning.
 
-Each selected tool uses one reference: the reference-based tools other than CelFiE and MetDecode use `--ref_matrix` if given, otherwise the reference samples (`--input`), while CelFiE and MetDecode use their own reference matrix if given, otherwise the reference samples. So `--ref_matrix` and `--input` can be combined, e.g. `--ref_matrix` for `--meth_atlas` and `--input` for `--celfie`. If `--input` is given but every selected tool uses a reference matrix instead, the pipeline stops with an error, so that a reference is never silently ignored.
+Each selected tool uses one reference: the reference-based tools other than CelFiE and MetDecode use `--ref_matrix` if given, otherwise the reference samples (`--input`), while CelFiE and MetDecode use `--count_ref_matrix` if given, otherwise the reference samples. So `--ref_matrix` and `--input` can be combined, e.g. `--ref_matrix` for `--meth_atlas` and `--input` for `--celfie`. If `--input` is given but every selected tool uses a reference matrix instead, the pipeline stops with an error, so that a reference is never silently ignored.
 
-### `--celfie_ref_matrix` and `--metdecode_ref_matrix`
+### `--count_ref_matrix`
 
 > **NOTE** As for `--ref_matrix`, the chromosome names and the coordinates (1-based, as in the Bismark coverage files) must be consistent with the coverage files to deconvolve.
 
-Reference matrices of read counts used by CelFiE (`--celfie_ref_matrix`) and MetDecode (`--metdecode_ref_matrix`) instead of the atlas built from the reference samples (`--input`). They are independent: each tool can use its own matrix, or one tool its own matrix and the other the reference samples. The bulk samples are preprocessed on the regions of each matrix, and a tool with its own matrix does not need the reference samples, the limma DMR selection or the regions (`--regions`, `--cgi_genome`).
+Reference matrix of read counts used by CelFiE and MetDecode instead of the atlas built from the reference samples (`--input`), as `--ref_matrix` is for the beta-value tools. The matrix is checked once and the bulk samples are preprocessed once on its regions, for both tools. With this matrix, CelFiE and MetDecode do not need the reference samples, the limma DMR selection or the regions (`--regions`, `--cgi_genome`).
 
 The matrix is the atlas format of MetDecode: a tab separated (.tsv/.bed/.txt) file with the columns `chr`, `start` and `end`, followed by two columns per cell type, `<cell type>_meth` with the number of methylated reads (or methylated CpG calls) of the region and `<cell type>_depth` with the total number of reads (methylated and unmethylated):
 
-`celfie_ref_matrix.tsv`
+`count_ref_matrix.tsv`
 
 ```plaintext
 chr     start   end     colon_meth  colon_depth lung_meth   lung_depth  pancreas_meth   pancreas_depth
@@ -473,13 +658,13 @@ nextflow run VIBTOBIlab/DecoNFlow \
 The matrices are saved in `results/preprocessing/reference_samples_preprocessing/`:
 
 - `limma/reference_matrix_limma.tsv`: the beta values of the DMRs selected by limma, which can be used as is with `--ref_matrix`.
-- `filtered_samples/final_celfie_atlas_matrix.csv`: the read counts of the DMRs selected by limma. It is comma separated and its first column is an index, so convert it to the format of `--celfie_ref_matrix` and `--metdecode_ref_matrix` with:
+- `filtered_samples/final_celfie_atlas_matrix.csv`: the read counts of the DMRs selected by limma. It is comma separated and its first column is an index, so convert it to the format of `--count_ref_matrix` with:
 
   ```bash
   cut -d, -f2- final_celfie_atlas_matrix.csv | tr ',' '\t' > count_ref_matrix.tsv
   ```
 
-The reference matrices can also be built outside the pipeline, e.g. from a published methylation atlas, as long as they follow the formats described above ([`--ref_matrix`](#--ref_matrix), [`--celfie_ref_matrix` and `--metdecode_ref_matrix`](#--celfie_ref_matrix-and---metdecode_ref_matrix)).
+The reference matrices can also be built outside the pipeline, e.g. from a published methylation atlas, as long as they follow the formats described above ([`--ref_matrix`](#--ref_matrix), [`--count_ref_matrix`](#--count_ref_matrix)).
 
 ## Resource requests
 

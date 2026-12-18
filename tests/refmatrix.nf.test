@@ -42,7 +42,7 @@ nextflow_pipeline {
         }
     }
 
-    test("Test scenario: reference matrix + CelFiE without its own reference matrix is skipped with a warning") {
+    test("Test scenario: reference matrix + CelFiE without a read counts reference is skipped with a warning") {
 
         when {
             params {
@@ -59,14 +59,14 @@ nextflow_pipeline {
             def log = path("${outputDir}/../meta/nextflow.log").text
             assertAll(
                 { assert workflow.success },
-                { assert log.contains("CelFiE needs read counts: provide its own reference matrix (--celfie_ref_matrix) or the reference samples (--input)") },
+                { assert log.contains("CelFiE needs read counts: provide the read counts reference matrix (--count_ref_matrix) or the reference samples (--input)") },
                 { assert log.contains("CelFiE is skipped") },
                 { assert !path("$outputDir/deconvolution_results/combined_results_refbased.csv").text.contains("CelFiE") }
             )
         }
     }
 
-    test("Test scenario: reference matrix + only CelFiE without its own reference matrix fails") {
+    test("Test scenario: reference matrix + only CelFiE without a read counts reference fails") {
 
         when {
             params {
@@ -83,25 +83,24 @@ nextflow_pipeline {
             def log = (workflow.stdout + workflow.stderr).join('\n')
             assertAll(
                 { assert workflow.failed },
-                { assert log.contains("CelFiE needs read counts: provide its own reference matrix (--celfie_ref_matrix) or the reference samples (--input), since it cannot use the beta values of the reference matrix (--ref_matrix)") }
+                { assert log.contains("CelFiE needs read counts: provide the read counts reference matrix (--count_ref_matrix) or the reference samples (--input), since the beta values of the reference matrix (--ref_matrix) cannot be used") }
             )
         }
     }
 
-    test("Test scenario: reference matrix + CelFiE and MetDecode reference matrices (--celfie_ref_matrix, --metdecode_ref_matrix)") {
+    test("Test scenario: reference matrix + read counts reference matrix (--count_ref_matrix) for CelFiE and MetDecode") {
 
         when {
             params {
                 outdir = "${outputDir}"
-                // Each tool has its own reference matrix: no reference samples nor DMR selection
+                // Each tool family has its reference matrix: no reference samples nor DMR selection
                 input = null
                 regions = null
                 meth_atlas = true
                 celfie = true
                 metdecode = true
                 // Read counts of the atlas built by the limma route of the test profile
-                celfie_ref_matrix = "https://github.com/VIBTOBIlab/deconflow_testdata/raw/main/resources/count_ref_matrix.tsv"
-                metdecode_ref_matrix = "https://github.com/VIBTOBIlab/deconflow_testdata/raw/main/resources/count_ref_matrix.tsv"
+                count_ref_matrix = "https://github.com/VIBTOBIlab/deconflow_testdata/raw/main/resources/count_ref_matrix.tsv"
             }
         }
 
@@ -121,8 +120,8 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.success },
                 { assert !workflow.trace.tasks().any { task -> task.name.contains('LIMMA') } },
-                { assert workflow.trace.tasks().any { task -> task.name.contains('PROCESS_CELFIE_MATRIX') } },
-                { assert workflow.trace.tasks().any { task -> task.name.contains('PROCESS_METDECODE_MATRIX') } },
+                // The matrix is checked once and the bulk samples preprocessed once, for both tools
+                { assert workflow.trace.tasks().count { task -> task.name.contains('PROCESS_COUNT_MATRIX') } == 1 },
                 { assert metdecode.size() == 3 },
                 { assert snapshot(
                     // Number of tasks
@@ -188,7 +187,7 @@ nextflow_pipeline {
         }
     }
 
-    test("Test scenario: CelFiE reference matrix + reference samples used by no tool fails") {
+    test("Test scenario: read counts reference matrix + reference samples used by no tool fails") {
 
         when {
             params {
@@ -196,7 +195,7 @@ nextflow_pipeline {
                 ref_matrix = null
                 meth_atlas = false
                 celfie = true
-                celfie_ref_matrix = "https://github.com/VIBTOBIlab/deconflow_testdata/raw/main/resources/count_ref_matrix.tsv"
+                count_ref_matrix = "https://github.com/VIBTOBIlab/deconflow_testdata/raw/main/resources/count_ref_matrix.tsv"
             }
         }
 
@@ -204,7 +203,7 @@ nextflow_pipeline {
             def log = (workflow.stdout + workflow.stderr).join('\n')
             assertAll(
                 { assert workflow.failed },
-                { assert log.contains("The reference samples (--input) are not used by any selected tool: CelFiE uses its own reference matrix (--celfie_ref_matrix)") }
+                { assert log.contains("The reference samples (--input) are not used by any selected tool: CelFiE and MetDecode use the read counts reference matrix (--count_ref_matrix)") }
             )
         }
     }

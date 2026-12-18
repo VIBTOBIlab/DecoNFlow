@@ -120,8 +120,8 @@ def classicToolsSelected() {
         params.prmeth || params.methyl_resolver || params.episcore || params.cibersort || params.benchmark
 }
 
-// CelFiE and MetDecode, which need read counts instead of beta values: their own
-// count reference matrix (--celfie_ref_matrix, --metdecode_ref_matrix) or the reference samples (--input)
+// CelFiE and MetDecode, which need read counts instead of beta values: the read counts
+// reference matrix (--count_ref_matrix) or the reference samples (--input), shared by both
 def celfieRequested() {
     return params.celfie || params.benchmark
 }
@@ -134,14 +134,18 @@ def celfieLikeToolsRequested() {
     return celfieRequested() || metdecodeRequested()
 }
 
-// CelFiE and MetDecode are skipped when they have neither their own reference matrix
+// CelFiE and MetDecode are skipped when they have neither the read counts reference matrix
 // nor the reference samples (e.g. when a beta-value reference matrix replaces the reference samples)
+def countsReferenceProvided() {
+    return params.count_ref_matrix || params.input
+}
+
 def celfieSelected() {
-    return celfieRequested() && (params.celfie_ref_matrix || params.input)
+    return celfieRequested() && countsReferenceProvided()
 }
 
 def metdecodeSelected() {
-    return metdecodeRequested() && (params.metdecode_ref_matrix || params.input)
+    return metdecodeRequested() && countsReferenceProvided()
 }
 
 def celfieLikeToolsSelected() {
@@ -152,8 +156,7 @@ def celfieLikeToolsSelected() {
 // only if a selected tool has no reference matrix of its own
 def atlasFromReferenceSamples() {
     return (classicToolsSelected() && !params.ref_matrix) ||
-        (celfieSelected() && !params.celfie_ref_matrix) ||
-        (metdecodeSelected() && !params.metdecode_ref_matrix)
+        (celfieLikeToolsSelected() && !params.count_ref_matrix)
 }
 
 def refBasedToolsSelected() {
@@ -187,18 +190,19 @@ def validateInputParameters() {
         error("\n----> ERROR: MeDeCom (--medecom${params.benchmark ? ', included in --benchmark' : ''}) cannot run with conda, as it has no conda environment yet. Please use a container profile (e.g. -profile docker or -profile singularity). <----\n")
     }
     def skipped_tools = [
-        [name: 'CelFiE', requested: celfieRequested(), selected: celfieSelected(), matrix: 'celfie_ref_matrix'],
-        [name: 'MetDecode', requested: metdecodeRequested(), selected: metdecodeSelected(), matrix: 'metdecode_ref_matrix']
-    ].findAll { tool -> tool.requested && !tool.selected }
-    skipped_tools.each { tool ->
-        def reason = "${tool.name} needs read counts: provide its own reference matrix (--${tool.matrix}) or the reference samples (--input)"
+        [name: 'CelFiE', requested: celfieRequested()],
+        [name: 'MetDecode', requested: metdecodeRequested()]
+    ].findAll { tool -> tool.requested && !countsReferenceProvided() }.collect { tool -> tool.name }
+    if (skipped_tools) {
+        def names = skipped_tools.join(' and ')
+        def reason = "${names} ${skipped_tools.size() == 1 ? 'needs' : 'need'} read counts: provide the read counts reference matrix (--count_ref_matrix) or the reference samples (--input)"
         if (params.ref_matrix) {
-            reason += ", since it cannot use the beta values of the reference matrix (--ref_matrix)"
+            reason += ", since the beta values of the reference matrix (--ref_matrix) cannot be used"
         }
-        if (!classicToolsSelected() && !celfieLikeToolsSelected() && !refFreeToolsSelected()) {
+        if (!classicToolsSelected() && !refFreeToolsSelected()) {
             error("\n----> ERROR: ${reason}. <----\n")
         }
-        log.warn "${reason}. ${tool.name} is skipped."
+        log.warn "${reason}. ${names} ${skipped_tools.size() == 1 ? 'is' : 'are'} skipped."
     }
     if (classicToolsSelected() && !params.ref_matrix && !params.input) {
         error("\n----> ERROR: Please provide either a reference matrix (--ref_matrix) or reference samples (--input) for reference-based deconvolution. <----\n")
@@ -235,11 +239,8 @@ def validateInputParameters() {
         if (classicToolsSelected() && params.ref_matrix) {
             replaced_by << "the reference-based tools other than CelFiE and MetDecode use the reference matrix (--ref_matrix)"
         }
-        if (celfieSelected() && params.celfie_ref_matrix) {
-            replaced_by << "CelFiE uses its own reference matrix (--celfie_ref_matrix)"
-        }
-        if (metdecodeSelected() && params.metdecode_ref_matrix) {
-            replaced_by << "MetDecode uses its own reference matrix (--metdecode_ref_matrix)"
+        if (celfieLikeToolsSelected() && params.count_ref_matrix) {
+            replaced_by << "CelFiE and MetDecode use the read counts reference matrix (--count_ref_matrix)"
         }
         error("\n----> ERROR: The reference samples (--input) are not used by any selected tool: ${replaced_by.join(', ')}. Please remove --input, or the reference matrix that should not be used. <----\n")
     }
@@ -249,11 +250,8 @@ def validateInputParameters() {
     else if (!classicToolsSelected() && params.ref_matrix) {
         log.warn "The reference matrix (--ref_matrix) is only used by the reference-based tools other than CelFiE and MetDecode, and none is selected: it is ignored."
     }
-    if (!celfieRequested() && params.celfie_ref_matrix) {
-        log.warn "CelFiE is not selected: its reference matrix (--celfie_ref_matrix) is ignored."
-    }
-    if (!metdecodeRequested() && params.metdecode_ref_matrix) {
-        log.warn "MetDecode is not selected: its reference matrix (--metdecode_ref_matrix) is ignored."
+    if (!celfieLikeToolsRequested() && params.count_ref_matrix) {
+        log.warn "Neither CelFiE nor MetDecode is selected: the read counts reference matrix (--count_ref_matrix) is ignored."
     }
     if (params.ground_truth) {
         if (refBasedToolsSelected()) {
@@ -367,11 +365,8 @@ def referencesCellTypes() {
     if (classicToolsSelected() && params.ref_matrix) {
         references['reference matrix (--ref_matrix)'] = csvFields(firstLine(params.ref_matrix), '\t').drop(3).toSet()
     }
-    if (celfieSelected() && params.celfie_ref_matrix) {
-        references['CelFiE reference matrix (--celfie_ref_matrix)'] = countMatrixCellTypes(params.celfie_ref_matrix)
-    }
-    if (metdecodeSelected() && params.metdecode_ref_matrix) {
-        references['MetDecode reference matrix (--metdecode_ref_matrix)'] = countMatrixCellTypes(params.metdecode_ref_matrix)
+    if (celfieLikeToolsSelected() && params.count_ref_matrix) {
+        references['read counts reference matrix (--count_ref_matrix)'] = countMatrixCellTypes(params.count_ref_matrix)
     }
     if (atlasFromReferenceSamples()) {
         def lines = file(params.input).readLines().findAll { line -> line.trim() }
@@ -412,11 +407,13 @@ def csvFields(String line, String separator) {
 def citationText() {
     return "If you use ${workflow.manifest.name} for your analysis please cite:\n\n" +
         "* The pipeline\n" +
-        "  " +
+        "  Giuili E, Van de Velde S, Kint S, et al. A benchmark of DNA methylation deconvolution methods\n" +
+        "  for tumoral fraction estimation using DecoNFlow. bioRxiv (2025)\n" +
+        "  ${workflow.manifest.doi}\n\n" +
         "* The nf-core framework\n" +
         "  https://doi.org/10.1038/s41587-020-0439-x\n\n" +
         "* Software dependencies\n" +
-        "  ../CITATIONS.md"
+        "  https://github.com/VIBTOBIlab/DecoNFlow/blob/main/CITATIONS.md"
 }
 
 //

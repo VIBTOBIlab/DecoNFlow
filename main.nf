@@ -30,10 +30,8 @@ params {
     input: String?
     // The path of the reference matrix that you want to use for ref-based deconvolution.
     ref_matrix: String?
-    // The path of the reference matrix of read counts used by CelFiE instead of the reference samples.
-    celfie_ref_matrix: String?
-    // The path of the reference matrix of read counts used by MetDecode instead of the reference samples.
-    metdecode_ref_matrix: String?
+    // The path of the reference matrix of read counts used by CelFiE and MetDecode instead of the reference samples.
+    count_ref_matrix: String?
     // The output directory where the results will be saved. You have to use absolute paths to storage on Cloud infrastructure.
     outdir: String?
 
@@ -81,9 +79,9 @@ params {
     min_cpgs: Integer = 3
 
     // Options for the preprocessing for bulk samples.
-    // Minimum number of counts to keep a CpG position for the bulk samples.
+    // Minimum number of CpGs per region for the bulk samples, for the reference-free deconvolution tools.
     bulk_min_cpgs: Integer = 0
-    // Minimum number of CpGs per region for the bulk samples.
+    // Minimum number of counts to keep a CpG position for the bulk samples.
     bulk_min_counts: Integer = 0
 
     // DMR analysis general options

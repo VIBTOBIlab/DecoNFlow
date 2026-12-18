@@ -1,8 +1,8 @@
 ![Presentation1](docs/images/logo.png)
 
-[![GitHub Actions CI Status](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/nf-test.yml/badge.svg?branch=dev-refactoring)](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/nf-test.yml?query=branch%3Adev-refactoring)
-[![GitHub Actions Linting Status](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/linting.yml/badge.svg?branch=dev-refactoring)](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/linting.yml?query=branch%3Adev-refactoring)
-[![Documentation](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/docs.yml/badge.svg?branch=dev-refactoring)](https://vibtobilab.github.io/DecoNFlow/)
+[![GitHub Actions CI Status](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/nf-test.yml/badge.svg?branch=dev)](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/nf-test.yml?query=branch%3Adev)
+[![GitHub Actions Linting Status](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/linting.yml/badge.svg?branch=dev)](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/linting.yml?query=branch%3Adev)
+[![Documentation](https://github.com/VIBTOBIlab/DecoNFlow/actions/workflows/docs.yml/badge.svg?branch=dev)](https://vibtobilab.github.io/DecoNFlow/)
 [![nf-test](https://img.shields.io/badge/unit_tests-nf--test-337ab7.svg)](https://www.nf-test.com)
 [![Cite with bioRxiv](https://img.shields.io/badge/bioRxiv-10.1101%2F2025.11.27.688590-b31b1b.svg)](https://doi.org/10.1101/2025.11.27.688590)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/VIBTOBIlab/DecoNFlow/blob/main/LICENSE)
@@ -25,7 +25,7 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/) (>=26.04.0) a w
 
 _Click the map to open the interactive version ([deconflow_metro.html](docs/images/deconflow_metro.html)), which you can pan, zoom and filter by line._
 
-The pipeline allows you to run both reference-based and reference-free deconvolution tools. Differentially methylated regions (DMRs) are selected with limma, or all the regions of a regions file can be used as markers (`--skip_dmr_selection`). Visit [docs](docs/) for more information.
+The pipeline allows you to run both reference-based and reference-free deconvolution tools. Differentially methylated regions (DMRs) are selected with limma, or all the regions of a regions file can be used as markers (`--skip_dmr_selection`). Visit the [documentation](https://vibtobilab.github.io/DecoNFlow/) for more information.
 
 1. DMR selection
    - limma
@@ -50,75 +50,65 @@ The methylation data of the reference and bulk samples can be provided as Bismar
 # Usage
 
 > **NOTE**
-> If you are new to Nextflow and nf-core, please refer to [this page](https://nf-co.re/docs/usage/getting_started/installation) on how to set-up Nextflow.
+> If you are new to Nextflow and nf-core, please refer to [this page](https://nf-co.re/docs/usage/getting_started/installation) on how to set-up Nextflow (>= 26.04.0).
 
 ## Bulk samples
 
-First, prepare a samplesheet (.csv) file with your samples that need to be deconvolved as follows:
+First, prepare a samplesheet (.csv) with the samples to deconvolve:
 
-`test.csv`:
+`bulk_samples.csv`:
 
 ```plaintext
 name,sample
-test1,/path/to/the/files/file1.cov.gz
-test2,/path/to/the/files/file2.cov.gz
-test3,/path/to/the/files/file3.cov.gz
-test4,/path/to/the/files/file4.cov.gz
+bulk1,/path/to/the/files/bulk1.cov.gz
+bulk2,/path/to/the/files/bulk2.cov.gz
+bulk3,/path/to/the/files/bulk3.cov.gz
 ```
 
-Each row represents a sample, defined by a name (first column) and the sample path to the coverage file (second column).
+Each row is a sample, with its name (`name`, without spaces) and the path to its coverage file (`sample`).
 
 ## Reference samples
 
-> **NOTE** This step can be skipped if no reference samples are available, or if you want to run reference-free deconvolution tools. For more information, please refer to the [docs](docs/README.md).
+> **NOTE** The reference samples are only needed by the reference-based tools, and not if you give them a reference matrix (`--ref_matrix`, `--count_ref_matrix`) or only run reference-free tools. See the [usage](docs/usage.md) page.
 
-Finally, prepare a samplesheet with your reference samples to build the reference matrix. This step is necessary if you want to use reference-based deconvolution tools. The file looks as follows:
+Then, prepare a samplesheet with the reference samples, from which the pipeline builds the reference matrix (atlas):
 
-`reference.csv`
+`reference.csv`:
 
 ```plaintext
 name,type,file
-file1,healthy,/path/to/the/file/file1.cov.gz
-file2,healthy,/path/to/the/file/file2.cov.gz
-file3,healthy,/path/to/the/file/file3.cov.gz
-file4,nbl,/path/to/the/file/file4.cov.gz
-file5,nbl,/path/to/the/file/file5.cov.gz
-file6,nbl,/path/to/the/file/file6.cov.gz
+ref1,healthy,/path/to/the/files/ref1.cov.gz
+ref2,healthy,/path/to/the/files/ref2.cov.gz
+ref3,healthy,/path/to/the/files/ref3.cov.gz
+ref4,nbl,/path/to/the/files/ref4.cov.gz
+ref5,nbl,/path/to/the/files/ref5.cov.gz
+ref6,nbl,/path/to/the/files/ref6.cov.gz
 ```
 
-Each row represents a coverage file, with the first column representing the sample name, the second column representing the name of the cell type and the last column representing the path where the coverage file is stored.
+Each row is a reference sample, with its name (`name`), its cell type (`type`) and the path to its coverage file (`file`). Names and cell types cannot contain spaces.
 
 ## Run the pipeline
 
-> **NOTE** For more information, please refer to the [docs](docs/README.md).
+Select at least one deconvolution tool (e.g. `--meth_atlas`). Reference-based tools need either the reference samples (`--input`) together with the regions (a region BED file with `--regions`, or the CpG islands of a genome with `--cgi_genome`), or a reference matrix (`--ref_matrix`). CelFiE and MetDecode need read counts instead of beta values, so they use the reference samples or a read counts reference matrix (`--count_ref_matrix`). Reference-free tools need the regions. With `--benchmark`, all the tools of the pipeline are run.
 
-Now you can run the NextFlow (>=23.10.1) pipeline. You need to allocate at least 8 CPUs and 16 GB of RAM to make the pipeline running. When running the pipeline, you need to specify the at least one deconvolution tool to use (e.g. `--meth_atlas`). If you specify a reference-based deconvolution tool, you also need to provide either the reference samples (`--input`) together with a region file (`--regions`) for limma DMR selection, or a reference matrix (`--ref_matrix`). CelFiE and MetDecode need read counts instead of beta values, so they use the reference samples or their own reference matrix (`--celfie_ref_matrix`, `--metdecode_ref_matrix`). The pipeline can also be run using the flag `--benchmark`. In this case, it will run all the tools included in the pipeline, however several files need to be specified (please refer to the [documentation](./docs/usage.md)).
+Write the parameters in a `params.yaml` file:
 
-You can run the pipeline using docker profile:
-
-```plaintext
-nextflow run main.nf -params-file params.yaml -profile docker
-```
-
-Or using singularity profile:
-
-```plaintext
-nextflow run main.nf -params-file params.yaml -profile singularity
-```
-
-The params.yaml file looks like the following:
-
-`params.yaml`:
-
-```plaintext
-input: ./resources/reference.csv
+```yaml
+input: ./reference.csv
+bulk_samples: ./bulk_samples.csv
+regions: ./regions.bed
 outdir: ./results
-bulk_samples: ./resources/test.csv
 meth_atlas: true
-regions: ./resources/regions.bed
 ```
 
-All the parameters specified in the file can also be specified in the command line using the corresponding flags.
+and run the pipeline with Docker or Singularity:
+
+```bash
+nextflow run VIBTOBIlab/DecoNFlow -params-file params.yaml -profile docker
+nextflow run VIBTOBIlab/DecoNFlow -params-file params.yaml -profile singularity
+```
+
+All the parameters of the file can also be given on the command line (e.g. `--meth_atlas`). Allocate at least 8 CPUs and 16 GB of RAM. See the [examples](docs/usage.md#examples) for other settings (CpG islands, your own marker regions, reference matrices, reference-free tools, ground truth, benchmark), and the [usage](docs/usage.md) and [output](docs/output.md) pages for all the details.
 
 # Credits
 

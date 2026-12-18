@@ -33,9 +33,9 @@
 %%metro process: merge_atlas | :markerSelection:MERGE_SAMPLES$
 %%metro process: limma | :LIMMA$
 %%metro process: merge_atlas | :COLLAPSE_REFERENCE$
-%%metro process: preprocessing | :PROCESS_(REF|CELFIE|METDECODE)_MATRIX$
+%%metro process: preprocessing | :PROCESS_(REF|COUNT)_MATRIX$
 %%metro process: format_bulk | :FORMAT_BULK_COVERAGE$
-%%metro process: test_prep | :TEST_PREPROCESSING(_COUNTS|_CELFIE|_METDECODE)?$
+%%metro process: test_prep | :TEST_PREPROCESSING(_COUNTS)?$
 %%metro process: merge_test | :DECONFLOW:MERGE_SAMPLES$
 %%metro process: beta_tools | :refBasedDeconv:(METH_ATLAS|HOUSEMAN_EQ|HOUSEMAN_INEQ|EPIDISH|CIBERSORT|PRMETH|EPISCORE|METHYL_RESOLVER)$
 %%metro process: counts_atlas | :CELFIE_PREPROCESSING$

@@ -1,8 +1,8 @@
-# DNAmDeconv pipeline: Citations
+# DecoNFlow pipeline: Citations
 
-## DNAmDeconv
+## [DecoNFlow](https://doi.org/10.1101/2025.11.27.688590)
 
-> Add citation after paper is published.
+> Giuili E, Van de Velde S, Kint S, Ferro dos Santos MR, Cornelli L, Roelandt S, Schoofs K, Imschoot R, Van Paemel R, Meuris L, Everaert C, De Preter K. A benchmark of DNA methylation deconvolution methods for tumoral fraction estimation using DecoNFlow. bioRxiv 2025 Nov 27. doi: 10.1101/2025.11.27.688590
 
 ## [nf-core](https://pubmed.ncbi.nlm.nih.gov/32055031/)
 
@@ -30,7 +30,7 @@
   > Lutsik, P., Slawski, M., Gasparoni, G. et al. MeDeCom: discovery and quantification of latent components of heterogeneous methylomes. Genome Biol 18, 55 (2017)
 - <u>[RefFreeCellMix](https://academic.oup.com/bioinformatics/article/30/10/1431/266465?login=false)</u>
   > Eugene Andres Houseman, John Molitor, Carmen J. Marsit, Reference-free cell mixture adjustments in analysis of DNA methylation data, Bioinformatics, Volume 30, Issue 10 (May 2014)
-- <u>[Houseman's CP](https://bmcbioinformatics.biomedcentral.com/articles/10.1186/1471-2105-13-86)
+- <u>[Houseman's CP](https://bmcbioinformatics.biomedcentral.com/articles/10.1186/1471-2105-13-86)</u>
   > Houseman, E.A., Accomando, W.P., Koestler, D.C. et al. DNA methylation arrays as surrogate measures of cell mixture distribution. BMC Bioinformatics 13, 86 (2012).
 - <u>[CelFiE](https://www.nature.com/articles/s41467-021-22901-x)</u>
   > Caggiano, C., Celona, B., Garton, F. et al. Comprehensive cell type decomposition of circulating cell-free DNA with CelFiE. Nat Commun 12, 2717 (2021)

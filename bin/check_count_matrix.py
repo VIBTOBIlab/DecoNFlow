@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Validate a user-provided count reference matrix and convert it to CSV.
 
-The count matrices of CelFiE (``--celfie_ref_matrix``) and MetDecode
-(``--metdecode_ref_matrix``) must be tab-separated files whose first three
+The read counts reference matrix of CelFiE and MetDecode (``--count_ref_matrix``)
+must be a tab-separated file whose first three
 columns are ``chr``, ``start`` and ``end``, followed by a ``<cell type>_meth``
 and a ``<cell type>_depth`` column per cell type (at least two, uniquely named)
 holding the methylated and total read counts of each region, without missing

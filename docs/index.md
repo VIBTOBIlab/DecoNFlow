@@ -22,7 +22,7 @@ hide:
 
 </div>
 
-DecoNFlow estimates the cell type composition of bulk DNA methylation samples. It selects differentially methylated regions (DMRs) from reference samples, runs reference-based and reference-free deconvolution tools, and compares their estimates in an HTML report, including an evaluation against the expected proportions when they are known. It also allows benchmarking all the tools included in the pipeline.
+DecoNFlow estimates the cell type composition of bulk DNA methylation samples. It builds a reference from reference samples, by selecting differentially methylated regions (DMRs) with limma or by using your own marker regions, runs reference-based and reference-free deconvolution tools, and compares their estimates in an HTML report, including an evaluation against the expected proportions when they are known. It also allows benchmarking all the tools included in the pipeline.
 
 <div class="grid cards dnf-cards" markdown>
 
@@ -82,7 +82,7 @@ The methylation data of the reference and bulk samples can be provided as Bismar
     See [this page](https://nf-co.re/docs/usage/getting_started/installation) on how to set up Nextflow (>= 26.04.0) and Docker or Singularity.
 
 1.  Prepare a samplesheet with the [bulk samples](usage.md#bulk-samples) to deconvolve and, for reference-based deconvolution, a samplesheet with the [reference samples](usage.md#reference-samples).
-2.  Select at least one deconvolution tool (e.g. `--meth_atlas`). Reference-based tools need the reference samples (`--input`) together with a regions file (`--regions`) for the limma DMR selection, or a reference matrix (`--ref_matrix`). CelFiE and MetDecode need read counts instead of beta values, so they use the reference samples or their own reference matrix (`--celfie_ref_matrix`, `--metdecode_ref_matrix`).
+2.  Select at least one deconvolution tool (e.g. `--meth_atlas`). Reference-based tools need either the reference samples (`--input`) together with the regions (a region BED file with `--regions`, or the CpG islands of a genome with `--cgi_genome`), or a reference matrix (`--ref_matrix`). CelFiE and MetDecode need read counts instead of beta values, so they use the reference samples or a read counts reference matrix (`--count_ref_matrix`). Reference-free tools need the regions.
 3.  Write the parameters in `params.yaml`:
 
     ```yaml title="params.yaml"
@@ -107,7 +107,7 @@ The methylation data of the reference and bulk samples can be provided as Bismar
         nextflow run VIBTOBIlab/DecoNFlow -params-file params.yaml -profile singularity
         ```
 
-Allocate at least 8 CPUs and 16 GB of RAM to run the pipeline. The results are described on the [output](output.md) page.
+Allocate at least 8 CPUs and 16 GB of RAM to run the pipeline. See the [examples](usage.md#examples) for other settings (CpG islands, your own marker regions, reference matrices, reference-free tools, ground truth, benchmark). The results are described on the [output](output.md) page.
 
 ## Credits
 

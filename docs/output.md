@@ -4,19 +4,27 @@
 
 This document describes the output produced by the pipeline.
 
-## Pipeline overview
-
-The pipeline is built using [Nextflow](https://www.nextflow.io/).
-
 ## Results structure
 
-If `--save_intermeds` flag is not specified, the pipeline will produce two folders inside the outdir specified using the `--outdir` flag:
+By default, the pipeline produces two folders in the output directory (`--outdir`, here `results`):
 
-**Pipeline info directory: `results/pipeline_info`**
+```plaintext
+results/
+├── deconvolution_results/
+│   ├── combined_results_refbased.csv   # if a reference-based tool was run
+│   ├── combined_results_reffree.csv    # if a reference-free tool was run
+│   ├── deconvolution_report.html
+│   └── evaluation_metrics.csv          # if a ground truth was given
+└── pipeline_info/
+```
 
-- Contains the information regarding the pipeline (timeline, dag, report).
+With [`--save_intermeds`](usage.md#--save_intermeds), the [intermediate files](#intermediate-files) are saved as well.
 
-**Final output directory: `results/deconvolution_results`**
+### Pipeline information: `results/pipeline_info`
+
+The Nextflow execution report, timeline, trace and DAG of the run, and the parameters used (`params_<date>.json`).
+
+### Final results: `results/deconvolution_results`
 
 Reference-based and reference-free results are saved in separate tables, since reference-free tools do not estimate the cell types of a reference but unlabelled latent components (e.g. `LMC1`, `LMC2` for MeDeCom and `V1`, `V2` for RefFreeCellMix). Each table is only produced if at least one tool of that type was run.
 
@@ -66,6 +74,44 @@ meth_atlas,3,0.0023,0.0481,0.9660
 CelFiE,3,0.0983,0.3136,0.8768
 ```
 
-## Other output data
+## Intermediate files
 
-If `--save_intermeds` flag is specified, then also the intermediate files are saved. So, the preprocessing of the reference and bulk samples, the DMR analyses results and all other intermediates files will be saved in the corresponding folders. Moreover, for each tool specified with the corresponding flag, a results .csv file containing the cell type proportions for the bulk samples will be generated within the `results/deconvolution_results` folder.
+With [`--save_intermeds`](usage.md#--save_intermeds), the intermediate files are also saved. Only the folders of the steps that were run are created:
+
+```plaintext
+results/
+├── deconvolution_results/
+│   ├── reference_based/
+│   │   ├── meth_atlas/  cibersort/  epidish/  houseman_eq/  houseman_ineq/
+│   │   ├── episcore/  methyl_resolver/  prmeth/
+│   │   ├── celfie/                     # results and merged bulk samples of CelFiE
+│   │   └── metdecode/                  # results and merged bulk samples of MetDecode
+│   └── reference_free/
+│       ├── medecom/
+│       └── RefFreeCellMix/
+└── preprocessing/
+    ├── reference_samples_preprocessing/
+    │   ├── filtered_samples/           # reference samples grouped on the regions
+    │   ├── limma/                      # atlas of the DMRs selected by limma
+    │   └── collapse_reference/         # atlas of all the regions (--skip_dmr_selection)
+    ├── bulk_samples_preprocessing/     # bulk samples grouped on the regions of the atlas
+    │   ├── count_ref_matrix/           # ... on the regions of --count_ref_matrix
+    │   └── input_atlas/                # ... on the atlas of the reference samples, when --ref_matrix is given
+    └── refree_samples_preprocessing/   # bulk samples grouped on the regions, for the reference-free tools
+```
+
+**Results of each tool: `deconvolution_results/reference_based/<tool>` and `deconvolution_results/reference_free/<tool>`**
+
+The output files of each tool, with the proportions estimated for each bulk sample before they are combined in `combined_results_refbased.csv` and `combined_results_reffree.csv`.
+
+**Reference samples: `preprocessing/reference_samples_preprocessing`**
+
+- `filtered_samples/`: the methylation (`*_sample_mix.csv`) and the read counts (`*_sample_celfie_mix.csv`) of each reference sample on the regions, and the merged matrices of all the reference samples: `atlas_matrix.csv` (beta values, used for the DMR selection) and `final_celfie_atlas_matrix.csv` (read counts of each cell type on the DMRs, used by CelFiE and MetDecode).
+- `limma/`: the atlas of the DMRs selected by limma (`reference_matrix_limma.tsv`, `reference_matrix_limma.csv`) and the log of the DMR analysis (`dmr_analysis.out`).
+- `collapse_reference/`: with `--skip_dmr_selection`, the atlas of all the regions (`reference_matrix.tsv`, `reference_matrix.csv`).
+
+The `.tsv` atlases can be reused as reference matrices in later runs (see [Building your own reference matrices](usage.md#building-your-own-reference-matrices)).
+
+**Bulk samples: `preprocessing/bulk_samples_preprocessing` and `preprocessing/refree_samples_preprocessing`**
+
+The methylation and read counts of each bulk sample on the regions of the reference used by the tools, and the merged matrix of all the bulk samples (`test_matrix.csv`).

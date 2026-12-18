@@ -22,10 +22,7 @@ include { FORMAT_COVERAGE as FORMAT_BULK_COVERAGE } from "../modules/local/forma
 include { MERGE_SAMPLES                          } from "../modules/local/merge_samples/main"
 include { LIMMA                                  } from "../modules/local/dmr_selection_limma/limma/main"
 include { PROCESS_REF_MATRIX                     } from "../modules/local/process_ref_matrix/main"
-include { PROCESS_COUNT_MATRIX as PROCESS_CELFIE_MATRIX    } from "../modules/local/process_count_matrix/main"
-include { PROCESS_COUNT_MATRIX as PROCESS_METDECODE_MATRIX } from "../modules/local/process_count_matrix/main"
-include { TEST_PREPROCESSING as TEST_PREPROCESSING_CELFIE    } from "../modules/local/test_preprocessing/main"
-include { TEST_PREPROCESSING as TEST_PREPROCESSING_METDECODE } from "../modules/local/test_preprocessing/main"
+include { PROCESS_COUNT_MATRIX                   } from "../modules/local/process_count_matrix/main"
 include { TEST_PREPROCESSING as TEST_PREPROCESSING_COUNTS    } from "../modules/local/test_preprocessing/main"
 include { MERGE_SAMPLES as MERGE_CELFIE_ATLAS    } from "../modules/local/merge_samples/main"
 include { METDECODE                              } from "../subworkflows/local/metdecode"
@@ -67,8 +64,8 @@ workflow DECONFLOW{
 
     /*
      * The atlas is built from the reference samples (--input) only if a selected
-     * tool has no reference matrix of its own (--ref_matrix, --celfie_ref_matrix,
-     * --metdecode_ref_matrix)
+     * tool has no reference matrix of its own (--ref_matrix for the beta-value tools,
+     * --count_ref_matrix for CelFiE and MetDecode)
      */
     def run_atlas = atlasFromReferenceSamples()
 
@@ -181,63 +178,47 @@ workflow DECONFLOW{
 
 
     /*
-     * Atlas of read counts built from the reference samples, for CelFiE and
-     * MetDecode when they have no reference matrix of their own
+     * Reference of read counts shared by CelFiE and MetDecode: the read counts
+     * reference matrix (--count_ref_matrix) or the atlas built from the reference samples
      */
-    if ((run_celfie && !params.celfie_ref_matrix) || (run_metdecode && !params.metdecode_ref_matrix)) {
-        CELFIE_PREPROCESSING(samples_ch, limma_atlas_tsv)
-        MERGE_CELFIE_ATLAS('celfie_atlas', CELFIE_PREPROCESSING.out.filt_celfie_sample.collect())
-        counts_atlas = MERGE_CELFIE_ATLAS.out.celfie_fin_matrix
+    if (run_celfie || run_metdecode) {
+        if (params.count_ref_matrix) {
+            counts_regions = channel.fromPath(params.count_ref_matrix).first()
+            PROCESS_COUNT_MATRIX(counts_regions)
+            counts_atlas = PROCESS_COUNT_MATRIX.out.atlas
+        }
+        else {
+            CELFIE_PREPROCESSING(samples_ch, limma_atlas_tsv)
+            MERGE_CELFIE_ATLAS('celfie_atlas', CELFIE_PREPROCESSING.out.filt_celfie_sample.collect())
+            counts_atlas = MERGE_CELFIE_ATLAS.out.celfie_fin_matrix
+            counts_regions = limma_atlas_tsv
+        }
 
-        // Reuse the bulk samples preprocessed for the classical tools if they share the atlas
-        if (run_classic && !params.ref_matrix) {
+        // Reuse the bulk samples preprocessed for the beta-value tools if they share the atlas
+        if (run_classic && !params.ref_matrix && !params.count_ref_matrix) {
             counts_test = TEST_PREPROCESSING.out.preprocessed_celfie_test.collect()
         }
         else {
-            TEST_PREPROCESSING_COUNTS(checkCoverageChromosomes(test_ch, limma_atlas_tsv), limma_atlas_tsv)
+            TEST_PREPROCESSING_COUNTS(checkCoverageChromosomes(test_ch, counts_regions), counts_regions)
             counts_test = TEST_PREPROCESSING_COUNTS.out.preprocessed_celfie_test.collect()
         }
     }
 
 
     /*
-     * SUBWORKFLOW: Reference-based cellular deconvolution using CelFiE, with its
-     * own reference matrix (--celfie_ref_matrix) or the atlas of the reference samples
+     * SUBWORKFLOW: Reference-based cellular deconvolution using CelFiE
      */
     if (run_celfie) {
-        if (params.celfie_ref_matrix) {
-            celfie_matrix = channel.fromPath(params.celfie_ref_matrix).first()
-            PROCESS_CELFIE_MATRIX(celfie_matrix)
-            TEST_PREPROCESSING_CELFIE(checkCoverageChromosomes(test_ch, celfie_matrix), celfie_matrix)
-            celfie_atlas = PROCESS_CELFIE_MATRIX.out.atlas
-            celfie_test = TEST_PREPROCESSING_CELFIE.out.preprocessed_celfie_test.collect()
-        }
-        else {
-            celfie_atlas = counts_atlas
-            celfie_test = counts_test
-        }
-        CELFIE(celfie_atlas, celfie_test)
+        CELFIE(counts_atlas, counts_test)
         refbased_proportions = refbased_proportions.mix( CELFIE.out.output.map { file -> tuple('CelFiE', file) } )
     }
 
 
     /*
-     * SUBWORKFLOW: Reference-based cellular deconvolution using MetDecode, with its
-     * own reference matrix (--metdecode_ref_matrix) or the atlas of the reference samples
+     * SUBWORKFLOW: Reference-based cellular deconvolution using MetDecode
      */
     if (run_metdecode) {
-        if (params.metdecode_ref_matrix) {
-            metdecode_matrix = channel.fromPath(params.metdecode_ref_matrix).first()
-            PROCESS_METDECODE_MATRIX(metdecode_matrix)
-            TEST_PREPROCESSING_METDECODE(checkCoverageChromosomes(test_ch, metdecode_matrix), metdecode_matrix)
-            metdecode_atlas = PROCESS_METDECODE_MATRIX.out.atlas
-            metdecode_test = TEST_PREPROCESSING_METDECODE.out.preprocessed_celfie_test.collect()
-        }
-        else {
-            metdecode_atlas = counts_atlas
-            metdecode_test = counts_test
-        }
-        METDECODE(metdecode_atlas, metdecode_test)
+        METDECODE(counts_atlas, counts_test)
         refbased_proportions = refbased_proportions.mix( METDECODE.out.output.map { file -> tuple('MetDecode', file) } )
     }
 
