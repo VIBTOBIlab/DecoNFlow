@@ -271,6 +271,9 @@ select_limma <- function() {
     contrast_results <- topTable(fit, coef = group, adjust.method = adj_method, number = Inf, p.value = pvalue)
     contrast_results$MethylDiff <- delta_beta[rownames(contrast_results), group]
     names(contrast_results)[names(contrast_results) == "logFC"] <- "MValueDiff"
+    # Regions that cannot be tested (e.g. missing in all the samples of a cell type, only
+    # possible with --include_na) have no p-value or delta beta and are removed
+    contrast_results <- contrast_results[!is.na(contrast_results$adj.P.Val) & !is.na(contrast_results$MethylDiff), , drop = FALSE]
     if (rank_by == "delta_beta") {
       contrast_results$Score <- contrast_results$MethylDiff
       # Keep only the DMRs with a large enough difference in methylation (effect size)
@@ -434,14 +437,16 @@ for (group in names(selected)) {
 }
 Sys.sleep(1)
 
-# Add the mean/median columns per cell state per row. The samples of each cell type are
-# matched on their cell type, so that e.g. 'T' does not also include the 'Treg' samples.
+# Collapse the samples of each cell type (mean or median) on the selected DMRs. The samples
+# are matched on their cell type, so that e.g. 'T' does not also include the 'Treg' samples.
+# The values are kept apart from the statistics, so that a cell type named as a statistic
+# (e.g. 'B' or 't') does not replace it.
 collapse <- if (collapse_method == "mean") mean else median
-for (group in group_levels) {
-  group_values <- beta_matrix[results_df$DMR, groups == group, drop = FALSE]
-  results_df[[group]] <- apply(group_values, 1, collapse, na.rm = TRUE)
-}
-print(results_df)
+collapsed <- do.call(cbind, lapply(group_levels, function(group) {
+  apply(beta_matrix[results_df$DMR, groups == group, drop = FALSE], 1, collapse, na.rm = TRUE)
+}))
+collapsed <- data.frame(collapsed, row.names = NULL, check.names = FALSE)
+colnames(collapsed) <- group_levels
 
 # Save the statistics of the selected DMRs of each cell type (one row per DMR and contrast),
 # with the coordinates of the DMRs and the collapsed values of each cell type
@@ -450,12 +455,12 @@ stats_coordinates <- data.frame(
   start = sub("^.*:([0-9]+)-[0-9]+$", "\\1", results_df$DMR),
   end = sub("^.*-([0-9]+)$", "\\1", results_df$DMR)
 )
-write.table(
-  cbind(stats_coordinates, results_df),
-  "dmr_stats_limma.tsv", row.names = FALSE, sep = "\t", quote = FALSE
-)
+dmr_stats <- cbind(stats_coordinates, results_df, collapsed)
+print(dmr_stats)
+write.table(dmr_stats, "dmr_stats_limma.tsv", row.names = FALSE, sep = "\t", quote = FALSE)
+
 # Generate the reference matrix according to the parameters specified above
-reference_matrix <- results_df[, c("DMR", group_levels), drop = FALSE]
+reference_matrix <- cbind(data.frame(DMR = results_df$DMR), collapsed)
 
 # Remove duplicate rows based on the 'id' column, retaining only one instance of each duplicate
 fin_ref <- reference_matrix[!duplicated(reference_matrix$DMR), , drop = FALSE]
