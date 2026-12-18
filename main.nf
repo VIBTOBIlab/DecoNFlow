@@ -91,6 +91,10 @@ params {
     adjp: Float = 0.001
     // Minimum absolute delta beta of a DMR (0 = no filter on the effect size)
     min_delta_beta: Float = 0
+    // Rank, filter and split the DMRs into hyper/hypo by their 'delta_beta' or their 'margin' (Loyfer et al. 2023)
+    rank_by: String = 'delta_beta'
+    // Minimum margin of a DMR, with --rank_by margin (0 = the margin must be positive)
+    min_margin: Float = 0
     // Method to collapse the sample values for each region
     collapse_method: String = 'mean'
     // Direction of methylation.

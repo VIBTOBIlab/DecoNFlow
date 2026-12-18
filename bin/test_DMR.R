@@ -7,13 +7,19 @@
 #   of counts produced by bisulfite sequencing data.
 # Underlying statistics are performed using the R package 'limma'
 #   (https://bioconductor.org/packages/release/bioc/vignettes/limma/inst/doc/intro.html).
-# The linear model is fitted on M-values (logit2 of the beta values, Du et al. 2010),
-#   while DMRs are ranked and split into hyper/hypo by their delta beta
-#   (difference in mean methylation between target and background groups).
-# DMRs can also be filtered on their absolute delta beta (-m), so that small but
-#   significant differences (e.g. low-noise aggregated regions) can be removed.
+# The linear model is fitted on M-values (logit2 of the beta values, Du et al. 2010).
+# The significant DMRs are filtered, ranked and split into hyper/hypo (-k) by either:
+# - their delta beta (difference in mean methylation between the target and the other
+#   groups), filtered on its absolute value (-m), so that small but significant
+#   differences (e.g. low-noise aggregated regions) can be removed;
+# - their margin, the "soft margin" of Loyfer et al. 2023 (Nature, A DNA methylation atlas
+#   of normal human cell types; wgbstools find_markers): the gap between the 75th
+#   percentile of the target samples and the 2.5th percentile of all the other samples
+#   (hypomethylated), or between the 25th percentile of the target and the 97.5th
+#   percentile of the other samples (hypermethylated). It is positive only if the target
+#   is separated from (almost) every other sample, and is filtered on -g.
 suppressPackageStartupMessages(library(limma))
-version <- "0.2"
+version <- "0.4"
 copyright <- "Copyright (C) 2024 Edoardo Giuili (edoardo.giuili@ugent.be)"
 
 
@@ -34,8 +40,12 @@ usage <- function() {
 
   Options:
     -p <pvalue>           Adjusted p-value threshold (def. 0.001)
+    -k <rank_by>          Rank, filter and split the DMRs into hyper/hypo by their
+                          "delta_beta" or their "margin" (def. "delta_beta")
     -m <min_delta_beta>   Minimum absolute delta beta of a DMR, between 0 and 1
-                          (def. 0, no filter)
+                          (def. 0, no filter; -k delta_beta only)
+    -g <min_margin>       Minimum margin of a DMR, between 0 and 1 (def. 0: the
+                          margin must be positive; -k margin only)
     -j <adj_method>       Multiple testing correction method (def. "BH")
                           among the ones available in limma R package
     -c <collapse_method>  How collapsing the samples values for each region
@@ -45,6 +55,7 @@ usage <- function() {
     -t <top>              Take the top x number (integer) of DMRs per cell state
                           (def. "None"): it can be used only if direction flag
                           is specified
+    -r <seed>             Seed of the random selection of "-d random" (def. 42)
 
 
   ')
@@ -59,13 +70,18 @@ collapse_method <- "mean"
 top <- "None" # takes all the DMRs
 direction <- "None"
 min_delta_beta <- 0 # no filter on the effect size
+rank_by <- "delta_beta"
+min_margin <- 0 # quantiles of the target and of the other samples must not overlap
+target_quantile <- 0.25 # quantile of the target samples to ignore (tg_quant of wgbstools)
+background_quantile <- 0.025 # quantile of the other samples to ignore (bg_quant of wgbstools)
+seed <- 42
 beta_eps <- 0.01 # betas of 0 and 1 are clamped to [beta_eps, 1 - beta_eps] to avoid infinite M-values
 
 
 # get CL args
 args <- commandArgs(trailingOnly = TRUE)
+infile <- NULL
 i <- 1
-parameters <- c()
 while (i <= length(args)) {
   if (substr(args[i], 1, 1) == "-") {
     if (args[i] == "-h" || args[i] == "--help") {
@@ -76,8 +92,7 @@ while (i <= length(args)) {
       if (args[i] == "-i") {
         infile <- args[i + 1]
       } else if (args[i] == "-p") {
-        pvalue <- args[i + 1]
-        pvalue <- as.numeric(pvalue)
+        pvalue <- as.numeric(args[i + 1])
       } else if (args[i] == "-m") {
         min_delta_beta <- as.numeric(args[i + 1])
       } else if (args[i] == "-j") {
@@ -86,10 +101,14 @@ while (i <= length(args)) {
         collapse_method <- args[i + 1]
       } else if (args[i] == "-d") {
         direction <- args[i + 1]
-        parameters <- c(parameters, direction)
       } else if (args[i] == "-t") {
         top <- args[i + 1]
-        parameters <- c(parameters, top)
+      } else if (args[i] == "-k") {
+        rank_by <- args[i + 1]
+      } else if (args[i] == "-g") {
+        min_margin <- as.numeric(args[i + 1])
+      } else if (args[i] == "-r") {
+        seed <- as.numeric(args[i + 1])
       } else {
         cat("Error! Unknown parameter:", args[i], "\n")
         usage()
@@ -102,12 +121,15 @@ while (i <= length(args)) {
   }
   i <- i + 1
 }
-parameters <- c(parameters, pvalue, adj_method, collapse_method)
 
 
 # check for parameter errors
 if (is.null(infile)) {
   cat("Error! Must specify the input file\n")
+  usage()
+}
+if (is.na(pvalue) || pvalue < 0 || pvalue > 1) {
+  cat("Error! Must specify a number between 0 and 1 for the -p flag\n")
   usage()
 }
 if (collapse_method != "mean" & collapse_method != "median") {
@@ -116,6 +138,14 @@ if (collapse_method != "mean" & collapse_method != "median") {
 }
 if (is.na(min_delta_beta) || min_delta_beta < 0 || min_delta_beta > 1) {
   cat("Error! Must specify a number between 0 and 1 for the -m flag\n")
+  usage()
+}
+if (!(rank_by %in% c("delta_beta", "margin"))) {
+  cat('Error! Must specify "delta_beta" or "margin" for the -k flag\n')
+  usage()
+}
+if (is.na(min_margin) || min_margin < 0 || min_margin > 1) {
+  cat("Error! Must specify a number between 0 and 1 for the -g flag\n")
   usage()
 }
 if (top != "None" & direction == "None") {
@@ -127,97 +157,174 @@ if (!(direction %in% c("hypo", "hyper", "both", "random", "None"))) {
   usage()
 }
 if (top != "None") {
-  if (as.numeric(top) %% 1 != 0) {
+  if (is.na(suppressWarnings(as.numeric(top))) || as.numeric(top) %% 1 != 0) {
     cat("Error! Must specify an integer for the -t flag \n")
     usage()
   } else {
     top <- as.numeric(top)
   }
 }
+if (is.na(seed)) {
+  cat("Error! Must specify a number for the -r flag\n")
+  usage()
+}
+
+# Random selection of the DMRs (-d random) is reproducible
+set.seed(seed)
 
 
 # Open a connection to a file to redirect print outputs
 sink("dmr_analysis.out")
 
 
-# Read the input file
+# Read the input file. The column names are kept as they are (check.names = FALSE),
+# so that the cell types keep their names (e.g. 'B-cell' is not renamed 'B.cell').
 cat("\n1) Reading the region file...\n")
-df <- read.csv(infile, row.names = 1)
-rownames(df) <- paste0(df$chr, ":", df$start, "-", df$end)
-beta_matrix <- as.matrix(df[, 4:(dim(df)[2])])
-rownames(beta_matrix) <- paste0(df$chr, ":", df$start, "-", df$end)
+df <- read.csv(infile, row.names = 1, check.names = FALSE)
+region_ids <- paste0(df$chr, ":", df$start, "-", df$end)
+beta_matrix <- as.matrix(df[, 4:(dim(df)[2]), drop = FALSE])
+rownames(beta_matrix) <- region_ids
 print(head(beta_matrix))
 
 
-# Transform beta values into M-values. Only the betas at (or beyond) the boundaries
-# are clamped, so that all the other betas are converted unchanged.
-cat("\n   Converting beta values into M-values (betas clamped to [", beta_eps, ",", 1 - beta_eps, "])...\n")
-beta_to_m <- function(beta, eps = beta_eps) {
-  beta <- pmin(pmax(beta, eps), 1 - eps)
-  log2(beta / (1 - beta))
-}
-m_matrix <- beta_to_m(beta_matrix)
-print(head(m_matrix))
-
-
-# Define groups
+# Define groups: the sample columns are named '<cell type>_<n>-V'
 cat("\n2) Defining groups for comparison...\n")
 columns <- colnames(beta_matrix)
-groups <- sub("_\\d+.V", "", columns)
-groups <- factor(groups)
+sample_suffix <- "_[0-9]+-V$"
+if (!all(grepl(sample_suffix, columns))) {
+  stop(paste(
+    "The sample columns must be named '<cell type>_<n>-V'. Unexpected columns:",
+    paste(columns[!grepl(sample_suffix, columns)], collapse = ", ")
+  ))
+}
+groups <- factor(sub(sample_suffix, "", columns))
 group_levels <- levels(groups)
+if (length(group_levels) < 2) {
+  stop("At least two cell types are needed to select DMRs.")
+}
 cat("\nGroup levels created: \n")
 print(group_levels)
+cat("\nSamples per group: \n")
+print(table(groups))
 
 
-# Create design matrix
-design <- model.matrix(~ 0 + groups)
-colnames(design) <- group_levels
-
-
-# Fit the linear model
-cat("\n3) Fitting the linear model on M-values...\n")
-fit <- lmFit(m_matrix, design)
-
-
-# Create contrasts for comparisons
-contrast_pairs <- c()
-if (length(group_levels) == 2) {
-  contrast_formula <- paste0(group_levels[1], "-", group_levels[2])
-  contrast_pairs[[group_levels[1]]] <- contrast_formula
-} else {
-  for (group in group_levels) {
-    other_groups <- setdiff(group_levels, group)
-    contrast_formula <- paste0(group, "-(", paste(other_groups, collapse = " + "), ")/", length(other_groups))
-    contrast_pairs[[group]] <- contrast_formula
+# Select the DMRs of each cell type with limma: one table per cell type, with the
+# signed 'Score' used to rank them (delta beta) and the limma statistics
+select_limma <- function() {
+  # Transform beta values into M-values. Only the betas at (or beyond) the boundaries
+  # are clamped, so that all the other betas are converted unchanged.
+  cat("\n   Converting beta values into M-values (betas clamped to [", beta_eps, ",", 1 - beta_eps, "])...\n")
+  beta_to_m <- function(beta, eps = beta_eps) {
+    beta <- pmin(pmax(beta, eps), 1 - eps)
+    log2(beta / (1 - beta))
   }
+  m_matrix <- beta_to_m(beta_matrix)
+  print(head(m_matrix))
+
+  # limma needs syntactically valid names in the design and the contrasts: the cell
+  # types are renamed only there, and the results keep the original names
+  limma_levels <- make.names(group_levels, unique = TRUE)
+  design <- model.matrix(~ 0 + groups)
+  colnames(design) <- limma_levels
+
+  # Fit the linear model
+  cat("\n3) Fitting the linear model on M-values...\n")
+  fit <- lmFit(m_matrix, design)
+
+  # Create contrasts for comparisons: each cell type against the mean of the others
+  # (with two cell types, a single contrast)
+  targets <- if (length(group_levels) == 2) 1 else seq_along(group_levels)
+  contrast_pairs <- sapply(targets, function(k) {
+    other_levels <- limma_levels[-k]
+    if (length(group_levels) == 2) {
+      paste0(limma_levels[k], "-", other_levels)
+    } else {
+      paste0(limma_levels[k], "-(", paste(other_levels, collapse = " + "), ")/", length(other_levels))
+    }
+  })
+  contrast_matrix <- makeContrasts(contrasts = contrast_pairs, levels = design)
+  colnames(contrast_matrix) <- group_levels[targets]
+
+  # Apply empirical Bayes moderation
+  cat("\n4) Apply empirical Bayes moderation using the following contrasts: \n")
+  print(contrast_matrix)
+  fit <- contrasts.fit(fit, contrast_matrix)
+  fit <- eBayes(fit)
+
+  # Delta beta per contrast (same contrasts applied to the group means of the beta values)
+  delta_beta <- contrasts.fit(lmFit(beta_matrix, design), contrast_matrix)$coefficients
+
+  cat("\n5) Extracting the results for each contrast...\n")
+  cat("\n   - Multiple testing correction method:", adj_method)
+  cat("\n   - Adjusted p-value threshold:", pvalue)
+  cat("\n   - Ranked by:", rank_by)
+  if (rank_by == "delta_beta") {
+    cat("\n   - Minimum absolute delta beta:", min_delta_beta)
+  } else {
+    cat("\n   - Minimum margin:", min_margin)
+    cat("\n   - Quantiles of the target:", target_quantile, "and", 1 - target_quantile)
+    cat("\n   - Quantiles of the other samples:", background_quantile, "and", 1 - background_quantile)
+  }
+
+  results <- list()
+  for (group in colnames(contrast_matrix)) {
+    contrast_results <- topTable(fit, coef = group, adjust.method = adj_method, number = Inf, p.value = pvalue)
+    contrast_results$MethylDiff <- delta_beta[rownames(contrast_results), group]
+    names(contrast_results)[names(contrast_results) == "logFC"] <- "MValueDiff"
+    if (rank_by == "delta_beta") {
+      contrast_results$Score <- contrast_results$MethylDiff
+      # Keep only the DMRs with a large enough difference in methylation (effect size)
+      if (min_delta_beta > 0) {
+        contrast_results <- contrast_results[!is.na(contrast_results$Score) & abs(contrast_results$Score) >= min_delta_beta, , drop = FALSE]
+      }
+    } else {
+      contrast_results <- cbind(contrast_results, margins(rownames(contrast_results), group))
+      # Keep only the DMRs whose target is separated from the other samples by a positive
+      # margin of at least min_margin. The score is the margin, positive for the
+      # hypermethylated DMRs and negative for the hypomethylated ones.
+      keep <- !is.na(contrast_results$Margin) & contrast_results$Margin > 0 & contrast_results$Margin >= min_margin
+      contrast_results <- contrast_results[keep, , drop = FALSE]
+      contrast_results$Score <- ifelse(contrast_results$Direction == "hyper", contrast_results$Margin, -contrast_results$Margin)
+    }
+    results[[group]] <- contrast_results
+  }
+  results
 }
-contrast_pairs <- unlist(contrast_pairs)
-contrast_matrix <- makeContrasts(
-  contrasts = contrast_pairs,
-  levels = design
-)
 
 
-# Apply empirical Bayes moderation
-cat("\n4) Apply empirical Bayes moderation using the following contrasts: \n")
-print(contrast_matrix)
-fit <- contrasts.fit(fit, contrast_matrix)
-fit <- eBayes(fit)
+# Margin of the regions for a target group, as find_markers of wgbstools (Loyfer et al.
+# 2023): the samples of the target are compared with all the other samples, on quantiles
+# with linear interpolation (type 7, as numpy.nanquantile) and ignoring missing values.
+# The hyper margin is the gap between the 25th percentile of the target and the 97.5th
+# percentile of the other samples, the hypo margin the gap between the 2.5th percentile of
+# the other samples and the 75th percentile of the target. The margin of a region is the
+# larger of the two, with its direction: it is positive only if the quantiles of the
+# target and of the other samples do not overlap (both cannot be positive).
+margins <- function(regions, group) {
+  row_quantile <- function(m, q) apply(m, 1, quantile, probs = q, na.rm = TRUE, names = FALSE, type = 7)
+  target <- beta_matrix[regions, groups == group, drop = FALSE]
+  other <- beta_matrix[regions, groups != group, drop = FALSE]
+  if (length(regions) == 0) {
+    return(data.frame(Margin = numeric(0), Direction = character(0), TargetQuantile = numeric(0), OtherQuantile = numeric(0)))
+  }
+  target_low <- row_quantile(target, target_quantile)
+  target_high <- row_quantile(target, 1 - target_quantile)
+  other_low <- row_quantile(other, background_quantile)
+  other_high <- row_quantile(other, 1 - background_quantile)
+  hyper_margin <- target_low - other_high
+  hypo_margin <- other_low - target_high
+  hyper <- hyper_margin >= hypo_margin
+  data.frame(
+    Margin = ifelse(hyper, hyper_margin, hypo_margin),
+    Direction = ifelse(hyper, "hyper", "hypo"),
+    TargetQuantile = ifelse(hyper, target_low, target_high),
+    OtherQuantile = ifelse(hyper, other_high, other_low),
+    row.names = regions
+  )
+}
 
-# Delta beta per contrast (same contrasts applied to the group means of the beta values)
-delta_beta <- contrasts.fit(lmFit(beta_matrix, design), contrast_matrix)$coefficients
 
-
-# Extract results for each contrast
-cat("\n5) Extracting the results for each contrast...\n")
-cat("\n   - Multiple testing correction method:", adj_method)
-cat("\n   - Adjusted p-value threshold:", pvalue)
-cat("\n   - Minimum absolute delta beta:", min_delta_beta)
-cat("\n   - Collapsing method:", collapse_method)
-cat("\n   - Direction used:", direction)
-cat("\n   - Top DMRs retained:", top)
-
+# Keep the top DMRs of a cell type in the given direction, ranked by their 'Score'
 get_top_genes <- function(topTableResults, n_top = top, direction = direction) {
 
   # Validate 'direction' input
@@ -227,8 +334,8 @@ get_top_genes <- function(topTableResults, n_top = top, direction = direction) {
   }
 
   # Count hyper/hypo DMRs
-  num_over <- sum(topTableResults$DeltaBeta > 0)
-  num_under <- sum(topTableResults$DeltaBeta < 0)
+  num_over <- sum(topTableResults$Score > 0)
+  num_under <- sum(topTableResults$Score < 0)
   total_genes <- nrow(topTableResults)
 
   # Error handling for zero DMRs in the specified direction
@@ -266,15 +373,15 @@ get_top_genes <- function(topTableResults, n_top = top, direction = direction) {
 
   # Select DMRs based on direction
   if (direction == "hyper" || direction == "both") {
-    top_overexpressed <- topTableResults[topTableResults$DeltaBeta > 0, ]
-    top_overexpressed <- top_overexpressed[order(-top_overexpressed$DeltaBeta), ][seq_len(n_over), ]
+    top_overexpressed <- topTableResults[topTableResults$Score > 0, ]
+    top_overexpressed <- top_overexpressed[order(-top_overexpressed$Score), ][seq_len(n_over), ]
   } else {
     top_overexpressed <- data.frame()
   }
 
   if (direction == "hypo" || direction == "both") {
-    top_underexpressed <- topTableResults[topTableResults$DeltaBeta < 0, ]
-    top_underexpressed <- top_underexpressed[order(top_underexpressed$DeltaBeta), ][seq_len(n_under), ]
+    top_underexpressed <- topTableResults[topTableResults$Score < 0, ]
+    top_underexpressed <- top_underexpressed[order(top_underexpressed$Score), ][seq_len(n_under), ]
   } else {
     top_underexpressed <- data.frame()
   }
@@ -290,62 +397,80 @@ get_top_genes <- function(topTableResults, n_top = top, direction = direction) {
   return(top_genes)
 }
 
+
+selected <- select_limma()
+cat("\n   - Collapsing method:", collapse_method)
+cat("\n   - Direction used:", direction)
+cat("\n   - Top DMRs retained:", top, "\n")
+
 results_df <- data.frame()
-for (contrast_name in colnames(contrast_matrix)) {
-  contrast_results <- topTable(fit, coef = contrast_name, adjust.method = adj_method, number = Inf, p.value = pvalue)
-  contrast_results$DeltaBeta <- delta_beta[rownames(contrast_results), contrast_name]
-  # Keep only the DMRs with a large enough difference in methylation (effect size)
-  if (min_delta_beta > 0) {
-    contrast_results <- contrast_results[!is.na(contrast_results$DeltaBeta) & abs(contrast_results$DeltaBeta) >= min_delta_beta, , drop = FALSE]
-  }
+for (group in names(selected)) {
+  contrast_results <- selected[[group]]
   if (direction != "None") {
     if (nrow(contrast_results) == 0) {
       stop(paste0(
-        "No DMRs left for ", unlist(strsplit(contrast_name, "-"))[1],
+        "No DMRs left for ", group,
         " with an adjusted p-value below ", pvalue,
-        if (min_delta_beta > 0) paste0(" and an absolute delta beta of at least ", min_delta_beta) else "",
-        ". Relax the adjusted p-value threshold (--adjp)",
-        if (min_delta_beta > 0) " or the minimum delta beta (--min_delta_beta)" else "", "."
+        if (rank_by == "margin") {
+          paste0(
+            " and a margin of at least ", min_margin,
+            ". Relax the adjusted p-value threshold (--adjp) or the minimum margin (--min_margin)."
+          )
+        } else {
+          paste0(
+            if (min_delta_beta > 0) paste0(" and an absolute delta beta of at least ", min_delta_beta) else "",
+            ". Relax the adjusted p-value threshold (--adjp)",
+            if (min_delta_beta > 0) " or the minimum delta beta (--min_delta_beta)" else "", "."
+          )
+        }
       ))
     }
-    contrast_results <- get_top_genes(contrast_results,top,direction)
+    contrast_results <- get_top_genes(contrast_results, top, direction)
   }
+  contrast_results$Score <- NULL
   contrast_results <- data.frame(DMR = rownames(contrast_results), contrast_results, row.names = NULL, check.names = FALSE)
-  contrast_label <- paste0(unlist(strsplit(contrast_name, "-"))[1], "-all")
-  names(contrast_results)[names(contrast_results) == "logFC"] <- "MValueDiff"
-  names(contrast_results)[names(contrast_results) == "DeltaBeta"] <- "MethylDiff"
-  contrast_results$Contrast <- contrast_label
+  contrast_results$Contrast <- rep(paste0(group, "-all"), nrow(contrast_results))
   results_df <- rbind(results_df, contrast_results)
 }
 Sys.sleep(1)
 
-# Add the mean/median columns per cell state per row if more than one sample per group has been specified
+# Add the mean/median columns per cell state per row. The samples of each cell type are
+# matched on their cell type, so that e.g. 'T' does not also include the 'Treg' samples.
+collapse <- if (collapse_method == "mean") mean else median
 for (group in group_levels) {
-  group_cols <- grep(group, colnames(beta_matrix), value = TRUE)
-  if (length(group_cols) == 1) {
-    results_df[[group]] <-beta_matrix[results_df$DMR, group_cols]
-  } else {
-    if (collapse_method == "mean") {
-      results_df[[group]] <- apply(beta_matrix[results_df$DMR, group_cols], 1, mean, na.rm = TRUE)
-    } else {
-      results_df[[group]] <- apply(beta_matrix[results_df$DMR, group_cols], 1, median, na.rm = TRUE)
-    }
-  }
+  group_values <- beta_matrix[results_df$DMR, groups == group, drop = FALSE]
+  results_df[[group]] <- apply(group_values, 1, collapse, na.rm = TRUE)
 }
 print(results_df)
+
+# Save the statistics of the selected DMRs of each cell type (one row per DMR and contrast),
+# with the coordinates of the DMRs and the collapsed values of each cell type
+stats_coordinates <- data.frame(
+  chr = sub(":[0-9]+-[0-9]+$", "", results_df$DMR),
+  start = sub("^.*:([0-9]+)-[0-9]+$", "\\1", results_df$DMR),
+  end = sub("^.*-([0-9]+)$", "\\1", results_df$DMR)
+)
+write.table(
+  cbind(stats_coordinates, results_df),
+  "dmr_stats_limma.tsv", row.names = FALSE, sep = "\t", quote = FALSE
+)
 # Generate the reference matrix according to the parameters specified above
-reference_matrix <- data.frame()
-for (contrast in unique(results_df$Contrast)) {
-  group_results <- results_df[results_df$Contrast == contrast,c("DMR", group_levels)]
-  reference_matrix <- rbind(
-      reference_matrix,
-      group_results
-  )
-}
+reference_matrix <- results_df[, c("DMR", group_levels), drop = FALSE]
 
 # Remove duplicate rows based on the 'id' column, retaining only one instance of each duplicate
-fin_ref <- reference_matrix[!duplicated(reference_matrix$DMR), ]
+fin_ref <- reference_matrix[!duplicated(reference_matrix$DMR), , drop = FALSE]
+
+# The deconvolution tools do not accept missing values: remove the DMRs missing in all the
+# samples of a cell type (only possible with --include_na)
+missing_rows <- !complete.cases(fin_ref[, group_levels, drop = FALSE])
+if (any(missing_rows)) {
+  cat("\n\n   Removing", sum(missing_rows), "DMRs missing in all the samples of a cell type")
+  fin_ref <- fin_ref[!missing_rows, , drop = FALSE]
+}
 cat("\n\n------> Significant DMRs finally retained:", nrow(fin_ref), "<------")
+if (nrow(fin_ref) == 0) {
+  stop("No DMRs retained: relax the thresholds of the DMR selection.")
+}
 
 # Save the results
 cat("\n\n6) Saving results from DMR analysis...")

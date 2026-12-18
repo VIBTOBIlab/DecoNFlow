@@ -14,6 +14,7 @@ process LIMMA {
     output:
     path 'reference_matrix_limma.csv', emit: reference_csv
     path 'reference_matrix_limma.tsv', emit: reference_tsv
+    path 'dmr_stats_limma.tsv',        emit: stats
     path '*.out'
 
     script:
@@ -29,6 +30,8 @@ process LIMMA {
     -i ${clusters} \
     -p ${params.adjp} \
     -m ${params.min_delta_beta} \
+    -k ${params.rank_by} \
+    -g ${params.min_margin} \
     -j ${params.adj_method} \
     -c ${params.collapse_method} \
     $args

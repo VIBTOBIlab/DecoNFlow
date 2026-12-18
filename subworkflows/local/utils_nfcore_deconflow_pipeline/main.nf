@@ -220,11 +220,19 @@ def validateInputParameters() {
         }
         else {
             // Options of the limma DMR selection, with their defaults: warn about the ones changed by the user
-            def limma_defaults = [adjp: 0.001, min_delta_beta: 0, direction: 'both', top: 250, adj_method: 'BH', include_na: false]
+            def limma_defaults = [adjp: 0.001, min_delta_beta: 0, rank_by: 'delta_beta', min_margin: 0, direction: 'both', top: 250, adj_method: 'BH', include_na: false]
             def ignored = limma_defaults.findAll { name, value -> !sameValue(params[name], value) }.keySet()
             if (ignored) {
                 log.warn "The limma DMR selection is skipped (--skip_dmr_selection): ${ignored.collect { name -> '--' + name }.join(', ')} ${ignored.size() == 1 ? 'is' : 'are'} ignored."
             }
+        }
+    }
+    else if (atlasFromReferenceSamples()) {
+        // Each ranking of the DMRs has its own effect size filter: warn about the one of the other ranking
+        def unused = params.rank_by == 'margin' ? [min_delta_beta: 0] : [min_margin: 0]
+        def ignored = unused.findAll { name, value -> !sameValue(params[name], value) }.keySet()
+        if (ignored) {
+            log.warn "The DMRs are ranked by their ${params.rank_by == 'margin' ? 'margin' : 'delta beta'} (--rank_by ${params.rank_by}): ${ignored.collect { name -> '--' + name }.join(', ')} is ignored."
         }
     }
     if (params.regions && params.cgi_genome) {

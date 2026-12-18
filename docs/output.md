@@ -107,7 +107,7 @@ The output files of each tool, with the proportions estimated for each bulk samp
 **Reference samples: `preprocessing/reference_samples_preprocessing`**
 
 - `filtered_samples/`: the methylation (`*_sample_mix.csv`) and the read counts (`*_sample_celfie_mix.csv`) of each reference sample on the regions, and the merged matrices of all the reference samples: `atlas_matrix.csv` (beta values, used for the DMR selection) and `final_celfie_atlas_matrix.csv` (read counts of each cell type on the DMRs, used by CelFiE and MetDecode).
-- `limma/`: the atlas of the DMRs selected by limma (`reference_matrix_limma.tsv`, `reference_matrix_limma.csv`) and the log of the DMR analysis (`dmr_analysis.out`).
+- `limma/`: the atlas of the DMRs selected by limma (`reference_matrix_limma.tsv`, `reference_matrix_limma.csv`), the statistics of the selected DMRs (`dmr_stats_limma.tsv`: one row per DMR and cell type, with the limma statistics, the difference in mean methylation, the margin and quantiles with `--rank_by margin`, and the collapsed value of each cell type) and the log of the DMR analysis (`dmr_analysis.out`).
 - `collapse_reference/`: with `--skip_dmr_selection`, the atlas of all the regions (`reference_matrix.tsv`, `reference_matrix.csv`).
 
 The `.tsv` atlases can be reused as reference matrices in later runs (see [Building your own reference matrices](usage.md#building-your-own-reference-matrices)).

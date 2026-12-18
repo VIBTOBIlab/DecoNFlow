@@ -398,9 +398,23 @@ When the atlas is built from the reference samples, limma selects the differenti
 2. For each cell type, limma compares the reference samples of the cell type with the other cell types, and keeps the regions with an adjusted p-value ([`--adj_method`](parameters.md#--adj_method)) below [`--adjp`](parameters.md#--adjp).
 3. The regions with a difference in mean methylation smaller than [`--min_delta_beta`](parameters.md#--min_delta_beta) are removed, so that the DMRs are selected on their effect size as well as on their statistical significance (regions aggregating many CpGs can have small but significant differences).
 4. For each cell type, the [`--top`](parameters.md#--top) DMRs of each [`--direction`](parameters.md#--direction) are kept, ranked by their difference in methylation. By default, the 250 most hypermethylated and the 250 most hypomethylated DMRs.
-5. The DMRs of all the cell types make up the atlas, with one column per cell type: its reference samples collapsed with [`--collapse_method`](parameters.md#--collapse_method) (mean by default).
+
+Steps 3 and 4 use the difference in mean methylation (`--rank_by delta_beta`, default). They can use the margin instead ([`--rank_by margin`](#ranking-by-margin---rank_by-margin)). 5. The DMRs of all the cell types make up the atlas, with one column per cell type: its reference samples collapsed with [`--collapse_method`](parameters.md#--collapse_method) (mean by default).
 
 The DMR selection can be tuned, e.g. as in the [example](#reference-based-deconvolution-with-limma-dmr-selection). All the options and their defaults are listed in [Parameters](parameters.md#dmr-selection).
+
+### Ranking by margin (`--rank_by margin`)
+
+limma compares each cell type with the mean of the other cell types, so a region can be significant with a large difference in mean methylation even if one other cell type has the same methylation, which the deconvolution tools then cannot tell apart. With `--rank_by margin`, the significant DMRs are filtered and ranked by their "soft margin", similar approach as adopted by [Loyfer et al. 2023](https://doi.org/10.1038/s41586-022-05580-6) for their methylation atlas (`find_markers` of [wgbstools](https://github.com/nloyfer/wgbs_tools)), which compares the samples of the cell type with all the other samples:
+
+- **Hypomethylated** DMR: the gap between the 2.5th percentile of the other samples and the 75th percentile of the cell type.
+- **Hypermethylated** DMR: the gap between the 25th percentile of the cell type and the 97.5th percentile of the other samples.
+
+The margin is positive only if the cell type is separated from (almost) every other sample: the percentiles allow a few outlier samples, unlike the minimum and maximum. The DMRs need a positive margin of at least [`--min_margin`](parameters.md#--min_margin) (0 by default), and the [`--top`](parameters.md#--top) ones of each [`--direction`](parameters.md#--direction) with the largest margin are kept. The statistics of limma (`--adjp`, `--adj_method`) are unchanged, while `--min_delta_beta` is ignored (a warning is shown if it is changed): a positive margin does not guarantee a large difference in mean methylation, so increase `--min_margin` to keep only the most separated DMRs.
+
+```bash
+--input reference.csv --regions regions.bed --rank_by margin --min_margin 0.1 --top 100
+```
 
 ### `--skip_dmr_selection`
 

@@ -1,0 +1,26 @@
+{
+    "Test scenario: limma DMR selection ranked by margin (--rank_by margin) + meth_atlas + CelFiE": {
+        "content": [
+            41,
+            104,
+            "chr\tstart\tend\tcolon\tlung\tpancreas",
+            [
+                "sample,colon,lung,pancreas,tool",
+                "SRR536238,0.6918,0.3082,0.0000,CelFiE",
+                "SRR620008,0.0041,0.0032,0.9927,CelFiE",
+                "SRR641695,0.4859,0.0028,0.5113,CelFiE",
+                "SRR536238,0.4521,0.5479,0.0000,Houseman_ineq",
+                "SRR620008,0.0000,0.5900,0.3359,Houseman_ineq",
+                "SRR641695,0.6479,0.2365,0.0660,Houseman_ineq",
+                "SRR536238,0.4810,0.5190,0.0000,meth_atlas",
+                "SRR620008,0.0000,0.6370,0.3630,meth_atlas",
+                "SRR641695,0.6820,0.2490,0.0690,meth_atlas"
+            ]
+        ],
+        "timestamp": "2026-12-18T15:44:45.356068",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.6"
+        }
+    }
+}

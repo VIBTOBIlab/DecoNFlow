@@ -138,10 +138,27 @@
                 "min_delta_beta": {
                     "type": "number",
                     "default": 0,
-                    "description": "Minimum absolute delta beta of a DMR.",
+                    "description": "Minimum absolute delta beta of a DMR, with --rank_by delta_beta.",
                     "help_text": "Difference in mean methylation between a cell type and the other cell types, from 0 to 1. DMRs passing the adjusted p-value threshold (--adjp) but with a smaller difference are removed. 0 disables the filter.",
                     "minimum": 0,
                     "maximum": 1
+                },
+                "rank_by": {
+                    "type": "string",
+                    "default": "delta_beta",
+                    "enum": ["delta_beta", "margin"],
+                    "description": "Rank, filter and split the significant DMRs into hyper/hypo by their delta beta or their margin.",
+                    "help_text": "delta_beta: the difference in mean methylation between the cell type and the other cell types, filtered on --min_delta_beta. margin: the soft margin of Loyfer et al. 2023 (wgbstools find_markers), the gap between the 75th (25th) percentile of the cell type and the 2.5th (97.5th) percentile of all the other samples for the hypo (hyper) DMRs, filtered on --min_margin. A positive margin means that the cell type is separated from (almost) every other sample, not only from their mean.",
+                    "fa_icon": "fas fa-sort-amount-down"
+                },
+                "min_margin": {
+                    "type": "number",
+                    "default": 0,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Minimum margin of a DMR, with --rank_by margin.",
+                    "help_text": "From 0 to 1. The margin must always be positive (the quantiles of the cell type and of the other samples do not overlap): 0 keeps all the DMRs with a positive margin.",
+                    "fa_icon": "fas fa-arrows-alt-h"
                 },
                 "adj_method": {
                     "type": "string",
@@ -158,7 +175,7 @@
                 },
                 "top": {
                     "type": "integer",
-                    "description": "Number of DMRs to keep per cell type and direction, ranked by their difference in methylation.",
+                    "description": "Number of DMRs to keep per cell type and direction, ranked by --rank_by.",
                     "help_text": "With --direction both, up to --top hyper- and --top hypomethylated DMRs are kept per cell type.",
                     "minimum": 1,
                     "default": 250
