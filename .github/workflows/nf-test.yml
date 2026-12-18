@@ -4,7 +4,7 @@ on:
     branches:
       - master
       - main
-      - dev-refactoring
+      - dev
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -72,9 +72,10 @@ jobs:
       matrix:
         shard: ${{ fromJson(needs.nf-test-changes.outputs.shard) }}
         profile: [conda, docker, singularity]
+        # conda and singularity only run on releases and pull requests to main/master;
+        # pushes and the other pull requests only test with docker
         isMain:
-          - ${{ github.base_ref == 'master' || github.base_ref == 'main' }}
-        # Exclude conda and singularity on dev
+          - ${{ github.event_name == 'release' || (github.event_name == 'pull_request' && (github.base_ref == 'master' || github.base_ref == 'main')) }}
         exclude:
           - isMain: false
             profile: "conda"
