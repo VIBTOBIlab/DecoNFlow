@@ -33,13 +33,26 @@ nextflow_pipeline {
             def atlas = path("$outputDir/preprocessing/reference_samples_preprocessing/collapse_reference/reference_matrix.tsv")
             def merged = path("$outputDir/preprocessing/reference_samples_preprocessing/filtered_samples/atlas_matrix.csv")
 
+            // The reference samples are merged with an outer join: a region is kept in the atlas
+            // if every entity has at least one sample with a value on it
+            def merged_lines = merged.readLines()
+            def header = merged_lines.first().split(',', -1)
+            def entity_columns = (4..<header.size()).groupBy { i -> header[i].replaceAll(/_\d+-V$/, '') }
+            def merged_rows = merged_lines.drop(1).collect { line -> line.split(',', -1) }
+            def covered_rows = merged_rows.count { fields ->
+                entity_columns.values().every { cols -> cols.any { i -> fields[i] != '' } }
+            }
+
             assertAll(
                 { assert workflow.success },
                 // limma is not run
                 { assert !workflow.trace.tasks().any { task -> task.name.contains('LIMMA') } },
-                // The atlas has no missing values and keeps all the regions of the merged reference samples
+                // The atlas has no missing values
                 { assert !atlas.text.readLines().drop(1).any { line -> line.split('\t', -1).any { field -> field == '' || field == 'NA' || field == 'nan' } } },
-                { assert atlas.readLines().size() == merged.readLines().size() },
+                // Some regions are missing in some reference samples (outer join)...
+                { assert merged_rows.any { fields -> fields.drop(4).any { field -> field == '' } } },
+                // ...and the atlas keeps exactly the regions covered by at least one sample of every entity
+                { assert atlas.readLines().size() - 1 == covered_rows },
                 { assert snapshot(
                     workflow.trace.succeeded().size(),
                     atlas.readLines().first(),

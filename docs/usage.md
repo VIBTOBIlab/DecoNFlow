@@ -424,7 +424,7 @@ Skip the limma DMR selection and build the atlas from all the regions (`--region
 --input samplesheet.csv --regions markers.bed --skip_dmr_selection
 ```
 
-Each reference sample is grouped on the regions as usual (the [preprocessing filters](#preprocessing-filters) still apply), and the samples of each cell type are collapsed into one column with `--collapse_method`. The regions missing in any reference sample are removed, since the deconvolution tools do not accept missing values, so `--include_na` has no effect. The atlas is used by all the reference-based tools that have no reference matrix of their own, CelFiE and MetDecode included.
+Each reference sample is grouped on the regions as usual (the [preprocessing filters](#preprocessing-filters) still apply), and the samples of each cell type are collapsed into one column with `--collapse_method`. A region missing in some reference samples (e.g. too few reads in one sample) is kept: the cell type is collapsed from its samples that cover the region, and its read counts for CelFiE and MetDecode are summed over them. Only the regions missing in all the samples of a cell type are removed, since the deconvolution tools do not accept missing values. This is always the case without DMR selection, so `--include_na` has no effect. The atlas is used by all the reference-based tools that have no reference matrix of their own, CelFiE and MetDecode included.
 
 The limma options (`--adjp`, `--min_delta_beta`, `--direction`, `--top`, `--adj_method` and `--include_na`) are ignored: a warning is shown if any of them is changed from its default.
 

@@ -18,7 +18,7 @@ import argparse
 
 import pandas as pd
 
-__version__ = "0.2"
+__version__ = "0.3"
 
 COORDINATES = ["chr", "start", "end"]
 MERGE_MODES = ["inner", "outer", "outer_fillna"]
@@ -111,14 +111,18 @@ def to_celfie_atlas(df):
 
     A column such as '<entity>_<sample>_meth' is renamed to '<entity>_meth' and
     all the columns sharing that name are summed, giving one '_meth' and one
-    '_depth' column per entity (in order of first appearance).
+    '_depth' column per entity (in order of first appearance). After an outer
+    join, a sample without reads on a region (missing value) adds no counts.
     """
     entity_columns = {}
     for col in df.columns.drop(COORDINATES):
         parts = col.split("_")
         entity_columns.setdefault(f"{parts[0]}_{parts[-1]}", []).append(col)
 
-    summed = {entity: df[cols].sum(axis=1) for entity, cols in entity_columns.items()}
+    summed = {
+        entity: df[cols].sum(axis=1).round().astype("int64")
+        for entity, cols in entity_columns.items()
+    }
     return pd.concat([df[COORDINATES], pd.DataFrame(summed)], axis=1)
 
 

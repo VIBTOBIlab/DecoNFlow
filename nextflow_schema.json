@@ -127,7 +127,7 @@
                 "skip_dmr_selection": {
                     "type": "boolean",
                     "description": "Skip the limma DMR selection and build the atlas from all the regions.",
-                    "help_text": "The reference samples are grouped on the regions (--regions or --cgi_genome) and collapsed per entity with --collapse_method. --min_counts and --min_cpgs still apply, and the regions with missing values are removed. The limma options (--adjp, --min_delta_beta, --direction, --top, --adj_method, --include_na) are ignored.",
+                    "help_text": "The reference samples are grouped on the regions (--regions or --cgi_genome) and collapsed per entity with --collapse_method. --min_counts and --min_cpgs still apply. A region missing in some reference samples is collapsed from the samples that cover it, and only the regions missing in all the samples of an entity are removed. The limma options (--adjp, --min_delta_beta, --direction, --top, --adj_method, --include_na) are ignored.",
                     "fa_icon": "fas fa-forward"
                 },
                 "adjp": {
@@ -191,7 +191,7 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Keep the regions missing in some reference samples when merging them for the DMR selection.",
-                    "help_text": "Ignored with --skip_dmr_selection."
+                    "help_text": "The entities are then collapsed from the samples that cover each region, and the regions missing in all the samples of an entity are removed. Always on with --skip_dmr_selection."
                 }
             }
         },

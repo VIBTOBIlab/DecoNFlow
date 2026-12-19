@@ -114,4 +114,4 @@ The `.tsv` atlases can be reused as reference matrices in later runs (see [Build
 
 **Bulk samples: `preprocessing/bulk_samples_preprocessing` and `preprocessing/refree_samples_preprocessing`**
 
-The methylation and read counts of each bulk sample on the regions of the reference used by the tools, and the merged matrix of all the bulk samples (`test_matrix.csv`).
+The methylation and read counts of each bulk sample on the regions of the reference used by the tools, and the merged matrix of all the bulk samples (`test_matrix.csv`, or `refree_matrix.csv` for the reference-free tools).

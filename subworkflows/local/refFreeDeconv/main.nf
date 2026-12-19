@@ -25,8 +25,8 @@ workflow refFreeDeconv {
         .map{_sample,cov -> [cov]}
         .collect( sort: true )
 
-    // Merge the samples in a unique matrix with inner join
-    MERGE_SAMPLES('atlas',refree_procTest)
+    // Merge the samples in a unique matrix with inner join (the tools do not accept missing values)
+    MERGE_SAMPLES('refree',refree_procTest)
 
     // List to collect output channels
     refree_outputChannels = channel.empty()
